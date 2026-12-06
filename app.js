@@ -1,0 +1,558 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'ai-debate-arena-v1';
+  const RUBRIC = [
+    { key: 'logic', label: 'Logika & konsistensi', detail: 'Apakah penalaran runtut, konsisten, dan bebas dari kontradiksi?' },
+    { key: 'evidence', label: 'Bukti & akurasi', detail: 'Apakah klaim didukung bukti yang relevan dan tidak mengada-ada?' },
+    { key: 'rebuttal', label: 'Sanggahan & respons', detail: 'Apakah peserta menjawab argumen lawan secara langsung dan efektif?' },
+    { key: 'depth', label: 'Relevansi & kedalaman', detail: 'Apakah argumen menjawab mosi dengan analisis yang cukup mendalam?' },
+    { key: 'clarity', label: 'Kejelasan & persuasi', detail: 'Apakah penyampaian jelas, terstruktur, dan meyakinkan?' }
+  ];
+
+  const STAGES = {
+    3: ['Opening statement', 'Rebuttal', 'Closing statement'],
+    5: ['Opening statement', 'First rebuttal', 'Evidence & reasoning', 'Final rebuttal', 'Closing statement'],
+    7: ['Opening statement', 'First rebuttal', 'Cross-examination', 'Evidence challenge', 'Deep rebuttal', 'Final rebuttal', 'Closing statement']
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const views = ['setup', 'debate', 'judging', 'results', 'history'];
+  let data = loadData();
+  let activeView = 'setup';
+  let activeJudgeIndex = 0;
+  let toastTimer = null;
+
+  function loadData() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return { matches: Array.isArray(parsed.matches) ? parsed.matches : [], currentMatchId: parsed.currentMatchId || null };
+    } catch (_) {
+      return { matches: [], currentMatchId: null };
+    }
+  }
+
+  function persist() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      $('history-count').textContent = String(data.matches.length);
+      return true;
+    } catch (error) {
+      showToast('Penyimpanan browser penuh. Ekspor cadangan lalu hapus riwayat lama.');
+      return false;
+    }
+  }
+
+  function uid() {
+    return 'match-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function currentMatch() {
+    return data.matches.find((match) => match.id === data.currentMatchId) || null;
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  }
+
+  function showToast(message) {
+    const toast = $('toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  function setView(view) {
+    activeView = view;
+    views.forEach((name) => $(name + '-view').classList.toggle('hidden', name !== view));
+    $('hero-strip').classList.toggle('hidden', !['setup', 'history'].includes(view));
+    $('nav-arena').classList.toggle('active', view !== 'history');
+    $('nav-history').classList.toggle('active', view === 'history');
+    if (view === 'setup') renderSetup();
+    if (view === 'debate') renderDebate();
+    if (view === 'judging') renderJudging();
+    if (view === 'results') renderResults();
+    if (view === 'history') renderHistory();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderSetup() {
+    $('setup-view').classList.remove('hidden');
+  }
+
+  function createMatch(form) {
+    const formData = new FormData(form);
+    const teamASide = $('team-a-side').value;
+    const teamBSide = $('team-b-side').value;
+    if (teamASide === teamBSide) {
+      showToast('Team A dan Team B harus memiliki posisi yang berlawanan.');
+      return;
+    }
+    const rounds = Number($('round-count').value);
+    const firstSpeaker = $('first-speaker').value;
+    const stages = STAGES[rounds] || STAGES[5];
+    const turns = [];
+    stages.forEach((stage, index) => {
+      const first = (index % 2 === 0) ? firstSpeaker : (firstSpeaker === 'A' ? 'B' : 'A');
+      const second = first === 'A' ? 'B' : 'A';
+      turns.push({ round: index + 1, stage, team: first, response: '' });
+      turns.push({ round: index + 1, stage, team: second, response: '' });
+    });
+    const judges = [
+      { name: 'Judge 1', model: 'ChatGPT', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 2', model: 'Gemini', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 3', model: 'ChatGPT · sesi baru', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 4', model: 'Gemini · sesi baru', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 5', model: 'Model lain / isi sendiri', scores: blankScores(), notes: '', completed: false }
+    ];
+    const match = {
+      id: uid(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      topic: String(formData.get('topic') || '').trim(), context: String(formData.get('context') || '').trim(),
+      rounds, firstSpeaker,
+      teamA: { name: $('team-a-name').value.trim(), model: $('team-a-model').value.trim(), side: teamASide },
+      teamB: { name: $('team-b-name').value.trim(), model: $('team-b-model').value.trim(), side: teamBSide },
+      turns, judges, status: 'debate'
+    };
+    data.matches.unshift(match);
+    data.currentMatchId = match.id;
+    persist();
+    setView('debate');
+    showToast('Pertandingan baru berhasil dibuat.');
+  }
+
+  function blankScores() {
+    const scores = {};
+    RUBRIC.forEach((item) => { scores[item.key] = { a: '', b: '' }; });
+    return scores;
+  }
+
+  function teamFor(match, key) {
+    return key === 'A' ? match.teamA : match.teamB;
+  }
+
+  function sideFor(match, key) {
+    return teamFor(match, key).side;
+  }
+
+  function answeredCount(match) {
+    return match.turns.filter((turn) => String(turn.response || '').trim()).length;
+  }
+
+  function nextUnansweredIndex(match) {
+    return match.turns.findIndex((turn) => !String(turn.response || '').trim());
+  }
+
+  function stageDescription(stage) {
+    const descriptions = {
+      'Opening statement': 'Bangun posisi utama tim. Paparkan definisi, tesis, dan dua hingga tiga argumen terkuat tanpa bergantung pada sanggahan lawan.',
+      'First rebuttal': 'Tanggapi klaim terpenting lawan dari ronde pembuka, tunjukkan kelemahan logika atau asumsi, lalu perkuat posisi tim.',
+      'Evidence & reasoning': 'Perdalam argumen dengan bukti, contoh, mekanisme sebab-akibat, dan batasan klaim. Jangan mengarang sumber atau statistik.',
+      'Final rebuttal': 'Pilih titik paling menentukan dari debat sejauh ini. Jawab secara langsung dan jelaskan mengapa posisi tim tetap lebih kuat.',
+      'Closing statement': 'Rangkum benturan utama, timbang dampak kedua posisi, dan berikan alasan akhir mengapa juri seharusnya memilih timmu.',
+      'Cross-examination': 'Identifikasi asumsi lemah atau celah penting dari lawan. Ajukan pertanyaan tajam, lalu jelaskan relevansinya terhadap mosi.',
+      'Evidence challenge': 'Uji kualitas bukti, definisi, dan hubungan sebab-akibat yang digunakan kedua pihak. Bedakan fakta, interpretasi, dan spekulasi.',
+      'Deep rebuttal': 'Jawab argumen terkuat lawan, termasuk sanggahan yang sudah diberikan. Hindari mengulang poin tanpa perkembangan baru.'
+    };
+    return descriptions[stage] || 'Berikan argumen yang relevan, jelas, dan terstruktur.';
+  }
+
+  function buildDebatePrompt(match, turnIndex) {
+    const turn = match.turns[turnIndex];
+    const team = teamFor(match, turn.team);
+    const opponentKey = turn.team === 'A' ? 'B' : 'A';
+    const opponent = teamFor(match, opponentKey);
+    const side = team.side;
+    const previous = match.turns.slice(0, turnIndex).filter((item) => String(item.response || '').trim());
+    const transcript = previous.length ? previous.map((item) => {
+      const participant = teamFor(match, item.team);
+      return `RONDE ${item.round} · ${item.stage}\nTEAM ${item.team} (${participant.side}):\n${item.response.trim()}`;
+    }).join('\n\n' + '─'.repeat(34) + '\n\n') : 'Belum ada argumen sebelumnya. Ini adalah giliran pertama dalam pertandingan.';
+    const context = match.context ? `\nKONTEKS TAMBAHAN:\n${match.context}\n` : '';
+    const stageGuidance = stageDescription(turn.stage);
+    const isOpening = turn.stage === 'Opening statement';
+    return `KAMU ADALAH PESERTA DEBAT AI DALAM AI DEBATE ARENA.\n\nIDENTITAS GILIRAN\n- Tim: TEAM ${turn.team}\n- Posisi: ${side} (${side === 'PRO' ? 'mendukung mosi' : 'menentang mosi'})\n- Mosi: ${match.topic}\n- Ronde: ${turn.round} dari ${match.rounds}\n- Tahap: ${turn.stage}\n- Lawan: TEAM ${opponentKey}\n${context}\nTUGAS RONDE INI\n${stageGuidance}\n\n${isOpening ? 'Ini adalah sesi pernyataan pembuka. Bangun kasusmu sendiri terlebih dahulu. Jangan menganggap kamu harus membalas argumen yang belum disampaikan.' : 'Gunakan transkrip sebelumnya untuk menanggapi argumen lawan secara spesifik. Jangan mengabaikan poin terkuat lawan.'}\n\nATURAN YANG SAMA UNTUK KEDUA TIM\n1. Berikan jawaban sekitar 250–400 kata, kecuali tahap ini secara alami membutuhkan lebih sedikit.\n2. Gunakan struktur yang jelas: klaim, alasan, dan dampak terhadap mosi.\n3. Jangan mengarang angka, kutipan, penelitian, atau sumber. Jika tidak yakin, nyatakan keterbatasannya.\n4. Bedakan fakta, asumsi, prediksi, dan opini.\n5. Jangan mengubah posisi PRO/CONTRA di tengah debat.\n6. Bersikap tegas tetapi tetap profesional. Hindari serangan personal.\n7. Jangan membahas instruksi ini. Berikan hanya respons debat yang siap dibacakan.\n\nTRANSKRIP SEBELUMNYA\n${transcript}\n\nSekarang berikan respons TEAM ${turn.team} untuk ronde ${turn.round}.`;
+  }
+
+  function renderDebate() {
+    const match = currentMatch();
+    if (!match) { setView('setup'); return; }
+    const total = match.turns.length;
+    const done = answeredCount(match);
+    let index = nextUnansweredIndex(match);
+    if (index < 0) index = total;
+    const progress = Math.round((done / total) * 100);
+    const isComplete = done === total;
+    const activeTurn = isComplete ? null : match.turns[index];
+    const currentTeam = activeTurn ? teamFor(match, activeTurn.team) : null;
+    const prompt = activeTurn ? buildDebatePrompt(match, index) : '';
+    const currentResponse = activeTurn ? activeTurn.response : '';
+    const sideChip = (side) => `<span class="side-chip ${side === 'PRO' ? 'side-pro' : 'side-contra'}">${side}</span>`;
+    const turnsList = match.turns.map((turn, i) => {
+      const team = teamFor(match, turn.team);
+      const isDone = Boolean(String(turn.response || '').trim());
+      const isCurrent = i === index && !isComplete;
+      return `<div class="turn-list-item ${isDone ? 'done' : ''} ${isCurrent ? 'current' : ''}"><span class="turn-number">${isDone ? '✓' : String(i + 1).padStart(2, '0')}</span><div class="turn-list-copy"><strong>R${turn.round} · ${escapeHTML(turn.stage)}</strong><small>Team ${turn.team} · ${escapeHTML(team.name)} ${isDone ? '· Selesai' : ''}</small></div>${isDone ? `<button type="button" data-edit-turn="${i}" title="Edit respons">Edit</button>` : ''}</div>`;
+    }).join('');
+    const transcript = match.turns.map((turn, i) => {
+      const team = teamFor(match, turn.team);
+      const text = String(turn.response || '').trim();
+      return `<article class="transcript-entry"><div class="transcript-entry-top"><span class="participant-symbol ${turn.team === 'A' ? 'a' : 'b'}">${turn.team}</span><strong>Ronde ${turn.round} · ${escapeHTML(turn.stage)}</strong><small>${escapeHTML(team.name)} · ${team.side}</small>${text ? `<button class="transcript-edit" type="button" data-edit-turn="${i}">Edit</button>` : ''}</div><p class="${text ? '' : 'empty-transcript'}">${text ? escapeHTML(text.length > 520 ? text.slice(0, 520) + '…' : text) : 'Menunggu respons peserta.'}</p></article>`;
+    }).join('');
+
+    $('debate-view').innerHTML = `
+      <div class="match-header"><div class="match-title"><div class="eyebrow">02 / LIVE DEBATE</div><h2>${escapeHTML(match.topic)}</h2><p>${match.rounds} ronde · ${total} giliran · Copy-paste manual</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button><button class="button button-ghost" type="button" data-action="new-match">+ Pertandingan baru</button></div></div>
+      <div class="match-meta"><div class="meta-card"><div class="meta-label">Mosi debat</div><div class="meta-value">${escapeHTML(match.topic)}</div></div><div class="meta-card"><div class="meta-label">Team A · ${escapeHTML(match.teamA.name)}</div><div class="meta-value">${escapeHTML(match.teamA.model || 'Model belum dicatat')} ${sideChip(match.teamA.side)}</div></div><div class="meta-card"><div class="meta-label">Team B · ${escapeHTML(match.teamB.name)}</div><div class="meta-value">${escapeHTML(match.teamB.model || 'Model belum dicatat')} ${sideChip(match.teamB.side)}</div></div></div>
+      <div class="progress-card"><div class="progress-top"><span>Progres pertandingan</span><strong>${done} / ${total} giliran · ${progress}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div></div>
+      <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>Semua ronde selesai</h3><p>Kedua peserta sudah menyelesaikan ${total} giliran. Lanjutkan ke panel lima juri untuk penilaian akhir.</p><button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button></div>` : `
+        <div class="turn-topline"><span class="round-label">ROUND ${String(activeTurn.round).padStart(2, '0')} / ${String(match.rounds).padStart(2, '0')}</span><span class="small-muted">GILIRAN ${index + 1} DARI ${total}</span></div>
+        <h3 class="turn-stage">${escapeHTML(activeTurn.stage)}</h3><p class="turn-description">${escapeHTML(stageDescription(activeTurn.stage))}</p>
+        <div class="speaker-card"><span class="speaker-avatar ${activeTurn.team.toLowerCase()}">${activeTurn.team}</span><div class="speaker-info"><strong>${escapeHTML(currentTeam.name)}</strong><small>${escapeHTML(currentTeam.model || 'Model belum dicatat')} · Team ${activeTurn.team} · ${currentTeam.side}</small></div>${sideChip(currentTeam.side)}</div>
+        <div class="prompt-box"><div class="prompt-box-head"><strong>✦ PROMPT UNTUK ${escapeHTML(currentTeam.name.toUpperCase())}</strong><button class="button button-secondary" type="button" data-action="copy-debate-prompt">Copy prompt</button></div><pre class="prompt-preview">${escapeHTML(prompt)}</pre></div>
+        <div class="response-label"><label for="debate-response">Respons dari ${escapeHTML(currentTeam.name)}</label><span id="response-count">${currentResponse.length} karakter</span></div>
+        <textarea id="debate-response" class="text-area response-input" placeholder="Paste jawaban asli dari ${escapeHTML(currentTeam.name)} di sini...">${escapeHTML(currentResponse)}</textarea>
+        <div class="turn-submit-row"><small>Tempel seluruh jawaban, termasuk poin dan referensi yang diberikan AI.</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
+        <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${total})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
+      <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>`;
+  }
+
+  function buildJudgePrompt(match, judgeIndex) {
+    const judge = match.judges[judgeIndex];
+    const transcript = match.turns.map((turn) => {
+      const side = sideFor(match, turn.team);
+      return `RONDE ${turn.round} · ${turn.stage}\nTEAM ${turn.team} (${side}):\n${String(turn.response || '').trim()}`;
+    }).join('\n\n' + '─'.repeat(34) + '\n\n');
+    const rubricText = RUBRIC.map((item, i) => `${i + 1}. ${item.label} (0–20): ${item.detail}`).join('\n');
+    return `KAMU BERTINDAK SEBAGAI JURI INDEPENDEN DALAM AI DEBATE ARENA.\n\nTUGAS\nNilai debat antara TEAM A dan TEAM B berdasarkan transkrip lengkap. Jangan menilai berdasarkan nama merek atau dugaan identitas model. Kedua tim harus dinilai dengan standar yang sama. Jangan mengasumsikan klaim benar hanya karena disampaikan dengan percaya diri.\n\nMOSI: ${match.topic}\nKONTEKS: ${match.context || 'Tidak ada konteks tambahan.'}\nPOSISI: TEAM A = ${match.teamA.side}; TEAM B = ${match.teamB.side}.\n\nRUBRIK PENILAIAN (masing-masing 0–20, total maksimal 100 per tim)\n${rubricText}\n\nATURAN PENILAIAN\n- Nilai setiap kriteria untuk kedua tim secara terpisah.\n- Berikan skor bilangan bulat 0 sampai 20.\n- Jangan memberi skor sama hanya demi terlihat netral; bedakan jika kualitasnya berbeda.\n- Jangan menghukum tim hanya karena mengambil posisi PRO atau CONTRA.\n- Perhatikan konsistensi sepanjang semua ronde, bukan hanya closing statement.\n- Jika ada fakta yang tidak dapat diverifikasi dari transkrip, tandai sebagai klaim yang belum terbukti, bukan otomatis benar.\n- Jelaskan kekuatan dan kelemahan utama kedua tim.\n\nFORMAT OUTPUT WAJIB\n1. Ringkasan singkat kualitas debat.\n2. Tabel skor TEAM A dan TEAM B untuk lima kriteria.\n3. Total skor masing-masing tim dari 100.\n4. Pemenang pilihanmu atau SERI.\n5. Alasan keputusan dalam 3–5 poin.\n6. Satu hal yang paling perlu diperbaiki oleh masing-masing tim.\n\nTRANSKRIP ANONIM\n${transcript}\n\nBerikan penilaian independen sekarang. Jangan berkoordinasi dengan juri lain dan jangan menebak penilaian mereka.`;
+  }
+
+  function renderJudging() {
+    const match = currentMatch();
+    if (!match) { setView('setup'); return; }
+    const completed = match.judges.filter((judge) => judge.completed).length;
+    if (activeJudgeIndex >= match.judges.length || activeJudgeIndex < 0) activeJudgeIndex = 0;
+    const judge = match.judges[activeJudgeIndex];
+    const roster = match.judges.map((item, index) => `<button class="judge-tab ${index === activeJudgeIndex ? 'active' : ''} ${item.completed ? 'done' : ''}" type="button" data-judge-tab="${index}"><span class="judge-tab-number">${item.completed ? '✓' : index + 1}</span><span class="judge-tab-copy"><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.model || 'Model belum dipilih')}</small></span>${item.completed ? '<span class="judge-check">✓</span>' : ''}</button>`).join('');
+    const scoreRows = RUBRIC.map((item) => `<tr><td>${escapeHTML(item.label)}<div class="small-muted">${escapeHTML(item.detail)}</div></td><td><input class="score-input" type="number" min="0" max="20" step="1" inputmode="numeric" aria-label="Skor Team A ${escapeHTML(item.label)}" data-score="${item.key}" data-team="a" value="${escapeHTML(judge.scores[item.key]?.a ?? '')}" placeholder="0–20"></td><td><input class="score-input" type="number" min="0" max="20" step="1" inputmode="numeric" aria-label="Skor Team B ${escapeHTML(item.label)}" data-score="${item.key}" data-team="b" value="${escapeHTML(judge.scores[item.key]?.b ?? '')}" placeholder="0–20"></td></tr>`).join('');
+    const allComplete = completed === match.judges.length;
+    $('judging-view').innerHTML = `
+      <div class="match-header"><div class="match-title"><div class="eyebrow">03 / JUDGE PANEL</div><h2>Penilaian independen</h2><p>${escapeHTML(match.topic)} · ${completed} dari ${match.judges.length} juri selesai</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="back-debate">← Kembali ke debat</button><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button></div></div>
+      <div class="progress-card"><div class="progress-top"><span>Progres panel juri</span><strong>${completed} / ${match.judges.length} juri</strong></div><div class="progress-track"><div class="progress-fill" style="width:${completed / match.judges.length * 100}%"></div></div></div>
+      ${allComplete ? `<div class="notice notice-blue" style="margin-bottom:16px"><span class="notice-icon">✓</span><div><strong>Semua juri telah menyelesaikan penilaian.</strong><p>Periksa kembali skor atau buka hasil akhir pertandingan.</p></div><button class="button button-primary" type="button" data-action="show-results">Lihat hasil →</button></div>` : ''}
+      <div class="judge-layout"><aside class="panel judge-roster"><h3>Panel juri · 5 kursi</h3><div class="judge-progress">${match.judges.map((item) => `<span class="${item.completed ? 'done' : ''}"></span>`).join('')}</div>${roster}<div class="judge-warning">Gunakan percakapan baru untuk setiap juri. Jika model yang sama dengan debater menjadi juri, penilaiannya tidak sepenuhnya independen.</div></aside>
+      <div class="panel judge-panel"><div class="judge-panel-top"><div><div class="eyebrow">JUDGE ${activeJudgeIndex + 1} / 05</div><h3>${escapeHTML(judge.name)}</h3><p>Salin prompt di bawah ke AI juri, lalu masukkan skor hasil penilaiannya.</p></div><span class="status-pill ${judge.completed ? 'status-free' : ''}">${judge.completed ? '✓ Tersimpan' : 'Menunggu penilaian'}</span></div>
+        <div class="judge-config"><div><label class="field-label" for="judge-name">Nama juri</label><input id="judge-name" class="text-input" maxlength="50" value="${escapeHTML(judge.name)}"></div><div><label class="field-label" for="judge-model">Model AI yang digunakan</label><input id="judge-model" class="text-input" maxlength="100" value="${escapeHTML(judge.model)}" placeholder="Contoh: Gemini, ChatGPT, Claude..."></div></div>
+        <div class="prompt-box judge-prompt"><div class="prompt-box-head"><strong>⚖ PROMPT PENILAIAN JURI</strong><button class="button button-secondary" type="button" data-action="copy-judge-prompt">Copy judge prompt</button></div><pre class="prompt-preview">${escapeHTML(buildJudgePrompt(match, activeJudgeIndex))}</pre></div>
+        <p class="score-intro">Masukkan nilai dari output AI juri. Setiap kriteria bernilai 0–20. Total maksimal 100 poin per tim.</p>
+        <div class="score-table-wrap"><table class="score-table"><thead><tr><th>KRITERIA</th><th>TEAM A</th><th>TEAM B</th></tr></thead><tbody>${scoreRows}<tr><td><strong>TOTAL NILAI</strong></td><td class="score-total" id="judge-total-a">— / 100</td><td class="score-total" id="judge-total-b">— / 100</td></tr></tbody></table></div>
+        <label class="field-label field-label-spaced" for="judge-notes">Alasan keputusan / catatan juri</label><textarea id="judge-notes" class="text-area judge-notes" placeholder="Paste ringkasan alasan dari AI juri, termasuk pemenang pilihannya...">${escapeHTML(judge.notes || '')}</textarea>
+        <div class="judge-footer"><small>Skor disimpan lokal. Kamu bisa kembali dan mengubahnya sebelum final.</small><button class="button button-primary" type="button" data-action="save-judge">Simpan penilaian juri →</button></div>
+      </div></div>`;
+    updateLiveJudgeTotals();
+  }
+
+  function updateLiveJudgeTotals() {
+    const match = currentMatch();
+    if (!match) return;
+    const totals = { a: 0, b: 0, filledA: 0, filledB: 0 };
+    RUBRIC.forEach((item) => {
+      const a = document.querySelector(`[data-score="${item.key}"][data-team="a"]`);
+      const b = document.querySelector(`[data-score="${item.key}"][data-team="b"]`);
+      if (a && a.value !== '') { totals.a += Number(a.value) || 0; totals.filledA++; }
+      if (b && b.value !== '') { totals.b += Number(b.value) || 0; totals.filledB++; }
+    });
+    const aEl = $('judge-total-a'); const bEl = $('judge-total-b');
+    if (aEl) aEl.textContent = `${totals.a} / 100${totals.filledA < 5 ? ' · sementara' : ''}`;
+    if (bEl) bEl.textContent = `${totals.b} / 100${totals.filledB < 5 ? ' · sementara' : ''}`;
+  }
+
+  function saveJudge() {
+    const match = currentMatch();
+    if (!match) return;
+    const judge = match.judges[activeJudgeIndex];
+    const scores = blankScores();
+    for (const item of RUBRIC) {
+      const a = document.querySelector(`[data-score="${item.key}"][data-team="a"]`);
+      const b = document.querySelector(`[data-score="${item.key}"][data-team="b"]`);
+      if (!a || !b || a.value === '' || b.value === '') { showToast('Lengkapi semua skor Team A dan Team B.'); return; }
+      const av = Number(a.value); const bv = Number(b.value);
+      if (!Number.isInteger(av) || !Number.isInteger(bv) || av < 0 || av > 20 || bv < 0 || bv > 20) { showToast('Skor harus berupa bilangan bulat 0–20.'); return; }
+      scores[item.key] = { a: av, b: bv };
+    }
+    const notes = $('judge-notes').value.trim();
+    if (notes.length < 8) { showToast('Tambahkan alasan keputusan juri (minimal 8 karakter).'); return; }
+    judge.name = $('judge-name').value.trim() || `Judge ${activeJudgeIndex + 1}`;
+    judge.model = $('judge-model').value.trim() || 'Model tidak dicatat';
+    judge.scores = scores;
+    judge.notes = notes;
+    judge.completed = true;
+    match.updatedAt = new Date().toISOString();
+    const next = match.judges.findIndex((item) => !item.completed);
+    activeJudgeIndex = next >= 0 ? next : 0;
+    persist();
+    renderJudging();
+    if (next < 0) showToast('Kelima juri selesai. Hasil akhir siap dilihat.');
+    else showToast('Penilaian tersimpan. Lanjut ke juri berikutnya.');
+  }
+
+  function scoreTotal(judge, team) {
+    return RUBRIC.reduce((sum, item) => sum + Number(judge.scores[item.key]?.[team] || 0), 0);
+  }
+
+  function averages(match) {
+    const completed = match.judges.filter((judge) => judge.completed);
+    if (!completed.length) return { a: 0, b: 0, count: 0 };
+    return {
+      a: completed.reduce((sum, judge) => sum + scoreTotal(judge, 'a'), 0) / completed.length,
+      b: completed.reduce((sum, judge) => sum + scoreTotal(judge, 'b'), 0) / completed.length,
+      count: completed.length
+    };
+  }
+
+  function renderResults() {
+    const match = currentMatch();
+    if (!match) { setView('setup'); return; }
+    const avg = averages(match);
+    const winner = Math.abs(avg.a - avg.b) < 0.001 ? 'DRAW' : avg.a > avg.b ? 'A' : 'B';
+    const winnerName = winner === 'DRAW' ? 'Hasil imbang' : `${teamFor(match, winner).name} · Team ${winner}`;
+    const teamAScore = avg.a.toFixed(1); const teamBScore = avg.b.toFixed(1);
+    const rows = match.judges.map((judge, index) => `<tr><td>${escapeHTML(judge.name)}</td><td>${escapeHTML(judge.model)}</td><td>${judge.completed ? scoreTotal(judge, 'a') : '—'}</td><td>${judge.completed ? scoreTotal(judge, 'b') : '—'}</td><td>${judge.completed ? (scoreTotal(judge, 'a') > scoreTotal(judge, 'b') ? 'Team A' : scoreTotal(judge, 'b') > scoreTotal(judge, 'a') ? 'Team B' : 'Seri') : 'Belum selesai'}</td></tr>`).join('');
+    const criterionRows = RUBRIC.map((item) => {
+      const completed = match.judges.filter((judge) => judge.completed);
+      const a = completed.length ? completed.reduce((sum, judge) => sum + Number(judge.scores[item.key].a), 0) / completed.length : 0;
+      const b = completed.length ? completed.reduce((sum, judge) => sum + Number(judge.scores[item.key].b), 0) / completed.length : 0;
+      return `<tr><td>${escapeHTML(item.label)}</td><td>${a.toFixed(1)}</td><td>${b.toFixed(1)}</td></tr>`;
+    }).join('');
+    $('results-view').innerHTML = `
+      <div class="match-header"><div class="match-title"><div class="eyebrow">04 / FINAL VERDICT</div><h2>Hasil pertandingan</h2><p>${escapeHTML(match.topic)} · ${new Date(match.updatedAt).toLocaleString('id-ID')}</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="back-judges">← Kembali ke juri</button><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button></div></div>
+      <div class="results-hero"><div class="trophy">🏆</div><div class="eyebrow" style="justify-content:center">FINAL RESULT · ${avg.count} JUDGES</div><h2>${escapeHTML(winnerName)}</h2><p>${winner === 'DRAW' ? 'Kedua tim memperoleh nilai rata-rata yang sama.' : 'Pemenang berdasarkan rata-rata skor dari lima juri independen yang kamu input.'}</p><div class="winner-score">${winner === 'DRAW' ? 'DRAW' : `WINNER · TEAM ${winner}`}</div></div>
+      <div class="score-comparison"><div class="team-score-card ${winner === 'A' ? 'winner' : ''}"><div class="score-team">TEAM A · ${escapeHTML(match.teamA.name)}</div><div class="big-score">${teamAScore}<span class="small-muted"> / 100</span></div><div class="score-caption">${escapeHTML(match.teamA.side)} · ${escapeHTML(match.teamA.model || 'Model tidak dicatat')}</div><div class="score-bar"><span style="width:${Math.min(100, avg.a)}%"></span></div></div><div class="team-score-card ${winner === 'B' ? 'winner' : ''}"><div class="score-team">TEAM B · ${escapeHTML(match.teamB.name)}</div><div class="big-score">${teamBScore}<span class="small-muted"> / 100</span></div><div class="score-caption">${escapeHTML(match.teamB.side)} · ${escapeHTML(match.teamB.model || 'Model tidak dicatat')}</div><div class="score-bar"><span style="width:${Math.min(100, avg.b)}%"></span></div></div></div>
+      <div class="panel" style="margin-bottom:15px"><h3 style="font-size:13px;margin:0 0 12px">Rata-rata per kriteria</h3><div class="score-table-wrap"><table class="result-table"><thead><tr><th>KRITERIA</th><th>TEAM A</th><th>TEAM B</th></tr></thead><tbody>${criterionRows}</tbody></table></div></div>
+      <div class="panel" style="margin-bottom:15px"><h3 style="font-size:13px;margin:0 0 12px">Rekapitulasi lima juri</h3><div class="score-table-wrap"><table class="result-table"><thead><tr><th>JURI</th><th>MODEL</th><th>TEAM A</th><th>TEAM B</th><th>PILIHAN</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      <div class="match-actions"><button class="button button-primary" type="button" data-action="export-md">Download transkrip & hasil (.md) ↓</button><button class="button button-secondary" type="button" data-action="new-match">Buat pertandingan baru +</button></div>`;
+    match.status = 'completed';
+    match.result = { winner, averageA: avg.a, averageB: avg.b, judgeCount: avg.count };
+    match.updatedAt = new Date().toISOString();
+    persist();
+  }
+
+  function renderHistory() {
+    const matches = data.matches;
+    const content = matches.length ? `<div class="history-list">${matches.map((match) => {
+      const avg = averages(match);
+      const status = match.status === 'completed' ? 'Selesai' : match.status === 'judging' ? 'Penilaian juri' : 'Debat berlangsung';
+      const score = match.status === 'completed' ? `${avg.a.toFixed(1)} : ${avg.b.toFixed(1)}` : `${answeredCount(match)}/${match.turns.length} giliran`;
+      return `<article class="history-card"><div class="history-icon">⚔</div><div class="history-copy"><strong>${escapeHTML(match.topic)}</strong><small>${new Date(match.createdAt).toLocaleString('id-ID')} · ${escapeHTML(match.teamA.name)} vs ${escapeHTML(match.teamB.name)} · ${status}</small></div><div class="history-score">${score}</div><div class="history-actions"><button class="button button-secondary" type="button" data-open-match="${escapeHTML(match.id)}">Buka</button><button class="button button-ghost" type="button" data-delete-match="${escapeHTML(match.id)}" aria-label="Hapus pertandingan">×</button></div></article>`;
+    }).join('')}</div>` : `<div class="empty-state"><div class="empty-symbol">◷</div><h3>Belum ada pertandingan</h3><p>Setelah kamu membuat pertandingan pertama, riwayatnya akan muncul di sini.</p><button class="button button-primary" type="button" data-action="new-match">Buat pertandingan pertama →</button></div>`;
+    $('history-view').innerHTML = `<div class="section-heading"><div><div class="eyebrow">MATCH ARCHIVE</div><h2>Riwayat pertandingan</h2><p>Semua pertandingan tersimpan secara lokal di browser ini.</p></div><button class="button button-primary" type="button" data-action="new-match">+ Pertandingan baru</button></div>${content}<div class="notice notice-blue" style="margin-top:16px"><span class="notice-icon">ⓘ</span><div><strong>Catatan penyimpanan</strong><p>Data berada di local storage browser. Ekspor cadangan JSON secara berkala, terutama sebelum membersihkan data browser atau berpindah perangkat.</p></div></div>`;
+  }
+
+  function buildMarkdown(match) {
+    const lines = [
+      `# AI Debate Arena · ${match.topic}`,
+      '',
+      `- Tanggal: ${new Date(match.createdAt).toLocaleString('id-ID')}`,
+      `- Team A: ${match.teamA.name} (${match.teamA.model || 'model tidak dicatat'}) · ${match.teamA.side}`,
+      `- Team B: ${match.teamB.name} (${match.teamB.model || 'model tidak dicatat'}) · ${match.teamB.side}`,
+      `- Jumlah ronde: ${match.rounds}`,
+      '',
+      '## Konteks tambahan',
+      match.context || 'Tidak ada.',
+      '',
+      '## Transkrip debat', ''
+    ];
+    match.turns.forEach((turn) => {
+      const team = teamFor(match, turn.team);
+      lines.push(`### Ronde ${turn.round} · ${turn.stage} · Team ${turn.team} (${team.name}, ${team.side})`, '', turn.response || '_Belum ada respons._', '');
+    });
+    lines.push('## Penilaian juri', '');
+    match.judges.forEach((judge) => {
+      lines.push(`### ${judge.name} · ${judge.model}`, '');
+      if (!judge.completed) { lines.push('_Belum menyelesaikan penilaian._', ''); return; }
+      lines.push('| Kriteria | Team A | Team B |', '|---|---:|---:|');
+      RUBRIC.forEach((item) => lines.push(`| ${item.label} | ${judge.scores[item.key].a} | ${judge.scores[item.key].b} |`));
+      lines.push(`| **Total** | **${scoreTotal(judge, 'a')}** | **${scoreTotal(judge, 'b')}** |`, '', '**Alasan / catatan:**', judge.notes || 'Tidak ada.', '');
+    });
+    if (match.judges.every((judge) => judge.completed)) {
+      const avg = averages(match);
+      const winner = Math.abs(avg.a - avg.b) < .001 ? 'Seri' : avg.a > avg.b ? `Team A (${match.teamA.name})` : `Team B (${match.teamB.name})`;
+      lines.push('## Hasil akhir', '', `- Pemenang: ${winner}`, `- Rata-rata Team A: ${avg.a.toFixed(1)} / 100`, `- Rata-rata Team B: ${avg.b.toFixed(1)} / 100`, '');
+    }
+    lines.push('---', 'Dibuat dengan AI Debate Arena Free Edition v1.0.');
+    return lines.join('\n');
+  }
+
+  function downloadFile(filename, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportMarkdown() {
+    const match = currentMatch();
+    if (!match) return;
+    const safeName = match.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'debat';
+    downloadFile(`ai-debate-${safeName}.md`, buildMarkdown(match), 'text/markdown;charset=utf-8');
+    showToast('Transkrip berhasil diekspor.');
+  }
+
+  function exportBackup() {
+    const backup = { app: 'AI Debate Arena', version: 1, exportedAt: new Date().toISOString(), matches: data.matches };
+    downloadFile(`ai-debate-arena-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    showToast('Cadangan JSON berhasil dibuat.');
+  }
+
+  function importBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || '{}'));
+        if (!parsed || !Array.isArray(parsed.matches)) throw new Error('Format cadangan tidak valid.');
+        let imported = 0;
+        parsed.matches.forEach((match) => {
+          if (match && match.id && match.topic && Array.isArray(match.turns) && Array.isArray(match.judges) && !data.matches.some((item) => item.id === match.id)) {
+            data.matches.push(match); imported++;
+          }
+        });
+        data.matches.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        persist(); setView('history'); showToast(`${imported} pertandingan berhasil diimpor.`);
+      } catch (error) { showToast(error.message || 'Gagal membaca file cadangan.'); }
+      $('import-file').value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  async function copyText(text, successMessage) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const temp = document.createElement('textarea');
+        temp.value = text; temp.style.position = 'fixed'; temp.style.opacity = '0';
+        document.body.appendChild(temp); temp.select();
+        const ok = document.execCommand('copy'); temp.remove();
+        if (!ok) throw new Error('Clipboard tidak tersedia.');
+      }
+      showToast(successMessage || 'Berhasil disalin ke clipboard.');
+    } catch (_) {
+      showToast('Gagal menyalin otomatis. Pilih teks prompt lalu salin secara manual.');
+    }
+  }
+
+  function openMatch(id) {
+    const match = data.matches.find((item) => item.id === id);
+    if (!match) return;
+    data.currentMatchId = id; persist();
+    if (match.status === 'completed') setView('results');
+    else if (match.status === 'judging') { activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed)); setView('judging'); }
+    else setView('debate');
+  }
+
+  function deleteMatch(id) {
+    const match = data.matches.find((item) => item.id === id);
+    if (!match) return;
+    showConfirm('Hapus pertandingan?', `Pertandingan “${match.topic}” dan seluruh transkripnya akan dihapus dari browser ini.`, () => {
+      data.matches = data.matches.filter((item) => item.id !== id);
+      if (data.currentMatchId === id) data.currentMatchId = null;
+      persist(); renderHistory(); showToast('Pertandingan dihapus.');
+    });
+  }
+
+  function showConfirm(title, message, onConfirm) {
+    const root = $('modal-root');
+    root.innerHTML = `<div class="modal-backdrop"><div class="modal-card" role="dialog" aria-modal="true"><h3>${escapeHTML(title)}</h3><p>${escapeHTML(message)}</p><div class="modal-actions"><button class="button button-ghost" type="button" data-modal-cancel>Batal</button><button class="button button-danger" type="button" data-modal-confirm>Hapus</button></div></div></div>`;
+    root.querySelector('[data-modal-cancel]').addEventListener('click', () => { root.innerHTML = ''; });
+    root.querySelector('[data-modal-confirm]').addEventListener('click', () => { root.innerHTML = ''; onConfirm(); });
+  }
+
+  function handleAction(action) {
+    const match = currentMatch();
+    if (action === 'new-match') { data.currentMatchId = null; persist(); setView('setup'); return; }
+    if (!match && action !== 'new-match') return;
+    if (action === 'copy-debate-prompt') {
+      const index = nextUnansweredIndex(match);
+      if (index < 0) return;
+      copyText(buildDebatePrompt(match, index), 'Prompt debat disalin. Tempel ke AI peserta.');
+    } else if (action === 'save-turn') {
+      const index = nextUnansweredIndex(match);
+      if (index < 0) return;
+      const response = $('debate-response').value.trim();
+      if (!response) { showToast('Tempel respons AI sebelum menyimpan.'); return; }
+      match.turns[index].response = response;
+      match.updatedAt = new Date().toISOString();
+      persist(); renderDebate();
+      showToast(index + 1 === match.turns.length ? 'Respons terakhir tersimpan. Debat selesai!' : 'Respons tersimpan. Giliran berikutnya siap.');
+    } else if (action === 'start-judging') {
+      if (answeredCount(match) !== match.turns.length) { showToast('Selesaikan semua giliran debat terlebih dahulu.'); return; }
+      match.status = 'judging'; match.updatedAt = new Date().toISOString();
+      activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed));
+      persist(); setView('judging');
+    } else if (action === 'copy-judge-prompt') {
+      copyText(buildJudgePrompt(match, activeJudgeIndex), 'Prompt juri disalin. Tempel ke AI juri.');
+    } else if (action === 'save-judge') saveJudge();
+    else if (action === 'show-results') {
+      if (!match.judges.every((judge) => judge.completed)) { showToast('Semua lima juri harus menyelesaikan penilaian.'); return; }
+      setView('results');
+    } else if (action === 'back-debate') setView('debate');
+    else if (action === 'back-judges') setView('judging');
+    else if (action === 'export-md') exportMarkdown();
+  }
+
+  document.addEventListener('click', (event) => {
+    const actionButton = event.target.closest('[data-action]');
+    if (actionButton) { handleAction(actionButton.dataset.action); return; }
+    const judgeTab = event.target.closest('[data-judge-tab]');
+    if (judgeTab) { activeJudgeIndex = Number(judgeTab.dataset.judgeTab); renderJudging(); return; }
+    const editButton = event.target.closest('[data-edit-turn]');
+    if (editButton) {
+      const match = currentMatch(); const index = Number(editButton.dataset.editTurn);
+      if (!match || !Number.isInteger(index) || !match.turns[index]) return;
+      showConfirm('Edit respons ronde ini?', 'Respons pada giliran ini dan semua giliran setelahnya akan dihapus. Penilaian juri juga akan direset karena transkrip berubah.', () => {
+        for (let i = index; i < match.turns.length; i++) match.turns[i].response = '';
+        match.judges.forEach((judge) => { judge.scores = blankScores(); judge.notes = ''; judge.completed = false; });
+        match.status = 'debate'; match.updatedAt = new Date().toISOString(); activeJudgeIndex = 0; persist(); setView('debate');
+        showToast('Giliran dipilih untuk diedit.');
+      });
+      return;
+    }
+    const openButton = event.target.closest('[data-open-match]');
+    if (openButton) { openMatch(openButton.dataset.openMatch); return; }
+    const deleteButton = event.target.closest('[data-delete-match]');
+    if (deleteButton) { deleteMatch(deleteButton.dataset.deleteMatch); }
+  });
+
+  $('setup-form').addEventListener('submit', (event) => { event.preventDefault(); createMatch(event.currentTarget); });
+  $('nav-arena').addEventListener('click', () => {
+    const match = currentMatch();
+    if (!match) setView('setup');
+    else if (match.status === 'completed') setView('results');
+    else if (match.status === 'judging') setView('judging');
+    else setView('debate');
+  });
+  $('brand-home').addEventListener('click', (event) => { event.preventDefault(); $('nav-arena').click(); });
+  $('nav-history').addEventListener('click', () => setView('history'));
+  $('backup-button').addEventListener('click', exportBackup);
+  $('import-button').addEventListener('click', () => $('import-file').click());
+  $('import-file').addEventListener('change', (event) => importBackup(event.target.files[0]));
+  $('judging-view').addEventListener('input', (event) => { if (event.target.matches('[data-score]')) updateLiveJudgeTotals(); });
+  $('debate-view').addEventListener('input', (event) => {
+    if (event.target.id === 'debate-response') $('response-count').textContent = `${event.target.value.length} karakter`;
+  });
+
+  // Keep a compact, safe local draft when the tab is closed unexpectedly.
+  window.addEventListener('beforeunload', () => { if (data.matches.length) persist(); });
+
+  $('history-count').textContent = String(data.matches.length);
+  if (data.currentMatchId && currentMatch()) {
+    const match = currentMatch();
+    if (match.status === 'completed') setView('results');
+    else if (match.status === 'judging') { activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed)); setView('judging'); }
+    else setView('debate');
+  } else {
+    data.currentMatchId = null;
+    setView('setup');
+  }
+})();
