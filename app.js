@@ -3,11 +3,11 @@
 
   const STORAGE_KEY = 'ai-debate-arena-v1';
   const RUBRIC = [
-    { key: 'logic', label: 'Logika & konsistensi', detail: 'Apakah penalaran runtut, konsisten, dan bebas dari kontradiksi?' },
-    { key: 'evidence', label: 'Bukti & akurasi', detail: 'Apakah klaim didukung bukti yang relevan dan tidak mengada-ada?' },
-    { key: 'rebuttal', label: 'Sanggahan & respons', detail: 'Apakah peserta menjawab argumen lawan secara langsung dan efektif?' },
-    { key: 'depth', label: 'Relevansi & kedalaman', detail: 'Apakah argumen menjawab mosi dengan analisis yang cukup mendalam?' },
-    { key: 'clarity', label: 'Kejelasan & persuasi', detail: 'Apakah penyampaian jelas, terstruktur, dan meyakinkan?' }
+    { key: 'logic', label: 'Logika & konsistensi', detail: 'Apakah penalaran runtut, konsisten, dan bebas kontradiksi?' },
+    { key: 'evidence', label: 'Bukti & akurasi', detail: 'Apakah klaim didukung bukti relevan dan tidak mengada-ada?' },
+    { key: 'rebuttal', label: 'Responsiveness & sanggahan', detail: 'Apakah tim menjawab klaim spesifik lawan, termasuk poin terkuat dan argumen yang belum terjawab?' },
+    { key: 'depth', label: 'Strategi & pengembangan', detail: 'Apakah tim mengembangkan argumen baru yang relevan tanpa menghindari benturan utama atau mengulang poin?' },
+    { key: 'clarity', label: 'Dampak & persuasi', detail: 'Seberapa besar dampak argumen terhadap mosi, dengan penyampaian yang jelas dan meyakinkan?' }
   ];
 
   const MIN_TURNS_PER_TEAM = 3;
@@ -244,7 +244,10 @@ ${transcript}`;
         <textarea id="debate-response" class="text-area response-input" placeholder="Paste jawaban asli dari ${escapeHTML(currentTeam.name)} di sini...">${escapeHTML(currentResponse)}</textarea>
         <div class="turn-submit-row"><small>Tempel seluruh jawaban, termasuk poin dan referensi yang diberikan AI.</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
         <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${total})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
-      <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>`;
+      <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>
+      ${!match.finalExchange && done >= MIN_TURNS_PER_TEAM * 2 ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum 3 giliran per tim tercapai.</strong><p>Evaluasi pengulangan, perkembangan argumen, dan poin penting yang belum dijawab. Moderator tidak boleh menutup debat secara sepihak.</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button></div></div>` : ''}
+      ${match.finalExchange && match.status !== 'debate_closed' && done === total ? `<div class="moderator-bar panel"><strong>Final exchange selesai.</strong><p>Kedua tim sudah mendapat satu kesempatan terakhir.</p><button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button></div>` : ''}
+      ${match.status === 'debate_closed' ? `<div class="moderator-bar panel"><strong>Debat resmi ditutup.</strong><p>Transkrip siap dinilai oleh panel juri.</p></div>` : ''}`;
   }
 
   function buildJudgePrompt(match, judgeIndex) {
@@ -254,7 +257,13 @@ ${transcript}`;
       return `RONDE ${turn.round} · ${turn.stage}\nTEAM ${turn.team} (${side}):\n${String(turn.response || '').trim()}`;
     }).join('\n\n' + '─'.repeat(34) + '\n\n');
     const rubricText = RUBRIC.map((item, i) => `${i + 1}. ${item.label} (0–20): ${item.detail}`).join('\n');
-    return `KAMU BERTINDAK SEBAGAI JURI INDEPENDEN DALAM AI DEBATE ARENA.\n\nTUGAS\nNilai debat antara TEAM A dan TEAM B berdasarkan transkrip lengkap. Jangan menilai berdasarkan nama merek atau dugaan identitas model. Kedua tim harus dinilai dengan standar yang sama. Jangan mengasumsikan klaim benar hanya karena disampaikan dengan percaya diri.\n\nMOSI: ${match.topic}\nKONTEKS: ${match.context || 'Tidak ada konteks tambahan.'}\nPOSISI: TEAM A = ${match.teamA.side}; TEAM B = ${match.teamB.side}.\n\nRUBRIK PENILAIAN (masing-masing 0–20, total maksimal 100 per tim)\n${rubricText}\n\nATURAN PENILAIAN\n- Nilai setiap kriteria untuk kedua tim secara terpisah.\n- Berikan skor bilangan bulat 0 sampai 20.\n- Jangan memberi skor sama hanya demi terlihat netral; bedakan jika kualitasnya berbeda.\n- Jangan menghukum tim hanya karena mengambil posisi PRO atau CONTRA.\n- Perhatikan konsistensi sepanjang semua ronde, bukan hanya closing statement.\n- Jika ada fakta yang tidak dapat diverifikasi dari transkrip, tandai sebagai klaim yang belum terbukti, bukan otomatis benar.\n- Jelaskan kekuatan dan kelemahan utama kedua tim.\n\nFORMAT OUTPUT WAJIB\n1. Ringkasan singkat kualitas debat.\n2. Tabel skor TEAM A dan TEAM B untuk lima kriteria.\n3. Total skor masing-masing tim dari 100.\n4. Pemenang pilihanmu atau SERI.\n5. Alasan keputusan dalam 3–5 poin.\n6. Satu hal yang paling perlu diperbaiki oleh masing-masing tim.\n\nTRANSKRIP ANONIM\n${transcript}\n\nBerikan penilaian independen sekarang. Jangan berkoordinasi dengan juri lain dan jangan menebak penilaian mereka.`;
+    return `KAMU BERTINDAK SEBAGAI JURI INDEPENDEN DALAM AI DEBATE ARENA.\n\nTUGAS\nNilai debat antara TEAM A dan TEAM B berdasarkan transkrip lengkap. Jangan menilai berdasarkan nama merek atau dugaan identitas model. Kedua tim harus dinilai dengan standar yang sama. Jangan mengasumsikan klaim benar hanya karena disampaikan dengan percaya diri.\n\nMOSI: ${match.topic}\nKONTEKS: ${match.context || 'Tidak ada konteks tambahan.'}\nPOSISI: TEAM A = ${match.teamA.side}; TEAM B = ${match.teamB.side}.\n\nRUBRIK PENILAIAN (masing-masing 0–20, total maksimal 100 per tim)\n${rubricText}\n\nATURAN PENILAIAN\n- Nilai setiap kriteria untuk kedua tim secara terpisah.\n- Berikan skor bilangan bulat 0 sampai 20.\n- Jangan memberi skor sama hanya demi terlihat netral; bedakan jika kualitasnya berbeda.\n- Jangan menghukum tim hanya karena mengambil posisi PRO atau CONTRA.\n- Perhatikan konsistensi sepanjang semua ronde, bukan hanya closing statement.\n- Jika ada fakta yang tidak dapat diverifikasi dari transkrip, tandai sebagai klaim yang belum terbukti, bukan otomatis benar.\n- Jelaskan kekuatan dan kelemahan utama kedua tim.
+- Terapkan Unanswered Argument Rule: lacak setiap argumen penting, klasifikasikan sebagai dijawab, dijawab sebagian, atau dropped.
+- Argumen baru tidak menghapus argumen lawan yang belum dijawab. Nilai argumen baru secara terpisah berdasarkan relevansi dan kualitas.
+- Dropped argument tidak otomatis menentukan pemenang. Periksa validitas, signifikansi, dan relevansinya terhadap mosi.
+- Jangan memberi penalti otomatis hanya karena tidak semua kalimat dijawab; fokus pada argumen inti yang berdampak.
+- Nilai siapa yang memenangkan pertukaran argumen, bukan siapa yang menghasilkan argumen paling banyak.
+- Sertakan tabel ringkas argumen penting: klaim, status respons (answered/partial/dropped), dan dampaknya.\n\nFORMAT OUTPUT WAJIB\n1. Ringkasan singkat kualitas debat.\n2. Tabel skor TEAM A dan TEAM B untuk lima kriteria.\n3. Total skor masing-masing tim dari 100.\n4. Pemenang pilihanmu atau SERI.\n5. Alasan keputusan dalam 3–5 poin.\n6. Satu hal yang paling perlu diperbaiki oleh masing-masing tim.\n\nTRANSKRIP ANONIM\n${transcript}\n\nBerikan penilaian independen sekarang. Jangan berkoordinasi dengan juri lain dan jangan menebak penilaian mereka.`;
   }
 
   function renderJudging() {
