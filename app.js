@@ -524,7 +524,7 @@ ${transcript}`;
       match.turns[index].response = response;
       const countA = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
-      if (countA < MAX_TURNS_PER_TEAM && countB < MAX_TURNS_PER_TEAM) {
+      if (!match.finalExchange && countA < MAX_TURNS_PER_TEAM && countB < MAX_TURNS_PER_TEAM) {
         const nextTeam = turn.team === 'A' ? 'B' : 'A';
         match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: match.finalExchange ? 'Final exchange' : 'Argument exchange', team: nextTeam, response: '' });
       }
