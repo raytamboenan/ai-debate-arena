@@ -544,9 +544,16 @@ ${transcript}`;
       if (aCount < MIN_TURNS_PER_TEAM || bCount < MIN_TURNS_PER_TEAM) { showToast('Setiap tim harus menyelesaikan minimal 3 giliran.'); return; }
       if (!match.finalExchange) {
         match.finalExchange = true;
-        const nextTeam = match.turns[match.turns.length - 1].team === 'A' ? 'B' : 'A';
-        match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: nextTeam, response: '' });
-        match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: nextTeam === 'A' ? 'B' : 'A', response: '' });
+        const pending = match.turns.find(t => !String(t.response || '').trim());
+        const lastAnswered = [...match.turns].reverse().find(t => String(t.response || '').trim());
+        const nextTeam = lastAnswered ? (lastAnswered.team === 'A' ? 'B' : 'A') : match.firstSpeaker;
+        if (pending) { pending.stage = 'Final exchange'; }
+        else { match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: nextTeam, response: '' }); }
+        const firstFinal = match.turns.find(t => t.stage === 'Final exchange');
+        const otherTeam = firstFinal.team === 'A' ? 'B' : 'A';
+        if (!match.turns.some(t => t.stage === 'Final exchange' && t.team === otherTeam)) {
+          match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: otherTeam, response: '' });
+        }
         persist(); renderDebate(); showToast('Final exchange dimulai.');
       }
     } else if (action === 'close-debate') {
