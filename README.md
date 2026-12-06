@@ -1,15 +1,15 @@
-# AI Debate Arena 1.0 · Free Edition
+# AI Debate Arena 2.0 · Free Edition
 
 Web app statis untuk mengelola debat ChatGPT vs Gemini dengan alur **copy-paste manual**, lima juri manual, penyimpanan lokal, dan ekspor hasil.
 
-## Fitur v1.0
+## Fitur v2.0
 
-- Buat pertandingan dengan topik, konteks, jumlah ronde (3/5/7), dan pembicara pertama.
+- Debat dinamis: tidak ada tahapan pidato kaku; setiap giliran menanggapi transkrip terbaru.
 - Atur nama peserta, model/versi yang digunakan, dan posisi PRO/CONTRA.
-- Generator prompt khusus untuk setiap giliran debat.
+- Generator prompt debat dinamis dan prompt moderator netral.
 - Tombol salin prompt dan kolom untuk menempel jawaban asli dari ChatGPT atau Gemini.
-- Lima juri manual dengan prompt penilaian independen.
-- Rubrik 5 kriteria, masing-masing 0–20 poin untuk setiap tim.
+- Lima juri manual dengan prompt penilaian independen dan Unanswered Argument Rule.
+- Rubrik 5 kriteria: logika, bukti, responsiveness, strategi/pengembangan, dampak/persuasi (0–20 masing-masing).
 - Perhitungan rata-rata, rekap juri, dan pemenang akhir.
 - Riwayat pertandingan, edit respons, ekspor Markdown, serta backup/import JSON.
 - Penyimpanan otomatis di browser menggunakan `localStorage`.
@@ -75,6 +75,19 @@ GitHub Pages direkomendasikan untuk versi ini karena tidak membutuhkan build ste
 - Gunakan tombol ikon ekspor di header untuk mengunduh backup JSON.
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
+
+## Protokol debat dinamis
+
+- Minimum 3 giliran terjawab per tim sebelum final exchange dapat dimulai.
+- Maksimum 5 giliran per tim.
+- Setelah minimum tercapai, moderator mengevaluasi pengulangan, perkembangan, dan argumen penting yang belum dijawab.
+- Final exchange memberi satu kesempatan terakhir kepada masing-masing tim.
+- Debat baru dapat diserahkan ke juri setelah final exchange selesai dan ditutup.
+- Argumen baru tidak menghapus dropped arguments.
+
+## Unanswered Argument Rule
+
+Juri melacak argumen penting dan mengklasifikasikannya sebagai dijawab, dijawab sebagian, atau dropped. Argumen baru dinilai secara terpisah. Dropped argument tidak otomatis menentukan pemenang; juri menilai validitas, signifikansi, dan relevansinya. Fokus penilaian adalah siapa yang memenangkan pertukaran argumen, bukan jumlah argumen.
 
 ## Rubrik penilaian juri
 
