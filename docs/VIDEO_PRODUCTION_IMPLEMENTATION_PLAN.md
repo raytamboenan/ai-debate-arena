@@ -101,43 +101,27 @@ This is the target structure, not a claim that these directories already exist. 
 ### Phase 2 — Backend foundation and secure project lifecycle (foundation implemented)
 
 **Repository paths**
-- `api/`
-- `api/src/auth/`
-- `api/src/database/`
-- `api/src/routes/`
-- `api/src/jobs/`
-- `api/src/providers/storage/`
+- `api/src/app.ts`, `config.ts`, `server.ts`, and `worker.ts`
+- `api/src/db.ts`, `migrate.ts`, and `db/migrations/001_initial.sql`
+- `api/src/queue.ts`, `storage.ts`, `services.ts`, and `schemas.ts`
+- `docker-compose.video-studio.yml`
+- `.github/workflows/video-studio-api.yml`
 
-**Implemented foundation in `api/`**
-- Node.js 22 + TypeScript + Fastify API and separate BullMQ worker entry point.
-- JWT bearer-token verification with issuer, audience, and subject validation. Token issuance/identity-provider selection remains an integration gate.
-- PostgreSQL migration for users, projects, immutable match snapshots, media assets, render jobs, provider usage, and per-turn judge-evaluation records.
-- Redis/BullMQ queue with retries/backoff and idempotent project-asset cleanup.
-- Private S3-compatible storage with short-lived signed upload/download URLs and upload verification.
-- Project create/read/update/delete routes, ownership checks, validation, CORS allowlist, rate limits, health endpoints, and render-job status/cancel routes.
-- Local Docker Compose stack for PostgreSQL, Redis, MinIO, API, migration runner, and worker; CI typecheck/test/build workflow.
-- Phase 1 frontend can explicitly sync only the selected match snapshot when an API URL and trusted `window.ADA_AUTH.getAccessToken()` provider are configured.
+**Implemented**
+1. Node.js 22 + TypeScript + Fastify API and separate BullMQ worker.
+2. JWT bearer-token verification with strict issuer, audience, and subject checks. The API verifies tokens but does not issue them.
+3. PostgreSQL schema for users, video projects, immutable match snapshots, media assets, render jobs, provider usage, and response-level judge evaluations.
+4. Redis/BullMQ maintenance queue with retries, backoff, idempotent project cleanup, cancellation, and retry-on-repeat-delete behavior.
+5. Private S3-compatible object storage with short-lived signed PUT/GET URLs, MIME/size allowlists, and optional SHA-256 checksum verification.
+6. Project create/read/update/delete endpoints, owner scoping, request validation, idempotency keys, exact-origin CORS, rate limits, liveness/readiness checks, and job status/cancellation.
+7. Local Docker Compose services for PostgreSQL, Redis, MinIO, migration runner, API, and worker.
+8. GitHub Actions typecheck, API tests, and build pipeline.
+9. An explicit frontend sync action that sends only the selected match snapshot. It requires an API base URL and an injected `window.ADA_AUTH.getAccessToken()` identity adapter.
 
-**Work deferred to deployment/provider gates**
-1. Connect a production identity provider and configure issuer, audience, JWT verification key/secret, and frontend token adapter.
-2. Deploy PostgreSQL, Redis, and private object storage with TLS, backups, monitoring, quotas, and retention policies.
-3. Connect the production frontend origin to the API CORS allowlist.
-4. Add operational dashboards and automated retention scheduling.
-
-**Work**
-1. Create Node.js LTS + TypeScript API service.
-2. Add authentication, ownership checks, rate limiting, input validation, CORS allowlist, and health endpoint.
-3. Create PostgreSQL migrations for video projects, match snapshots, assets, render jobs, provider usage, and judge evaluations.
-4. Connect private S3-compatible storage using signed URLs.
-5. Add a durable queue and idempotent job state machine.
-6. Add project create/read/update/delete and job status/cancel endpoints.
-7. Add retention/deletion workflow and usage accounting.
-
-**Acceptance**
-- API credentials exist only in server environment/secret manager.
-- A selected match snapshot can be uploaded without uploading other local matches.
-- Private assets cannot be read without an authorized signed URL.
-- Duplicate requests do not create duplicate projects or paid jobs.
+**Acceptance status**
+- Implemented: authenticated project ownership, explicit single-match snapshot submission, private signed asset URLs, duplicate-create protection, queued project/asset deletion, and backend/API CI.
+- Not implemented in Phase 2: provider calls, per-response judge execution, TTS, avatar rendering, preview/final MP4 rendering, and automated retention scheduling.
+- Production deployment still requires a trusted identity provider, managed infrastructure, TLS, backups, monitoring, quotas, retention policy, and production secrets.
 
 ### Phase 3 — Per-response five-judge evaluation
 
