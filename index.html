@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=2.0.1">
+  <link rel="stylesheet" href="./styles.css?v=2.0.2">
 </head>
 <body>
   <div class="app-shell">
@@ -54,6 +54,15 @@
         <div class="section-heading">
           <div class="section-heading-copy"><div class="eyebrow">01 <span class="eyebrow-divider">/</span> CONFIGURATION</div><h2>Build your match<span class="heading-period">.</span></h2><p>Rancang pertandingan, tetapkan posisi, dan pilih model yang akan berhadapan.</p></div>
           <span class="status-pill status-free"><span></span> MANUAL MODE <b>·</b> NO API COST</span>
+        </div>
+        <div id="resume-card" class="resume-card hidden">
+          <div class="resume-card-mark">↗</div>
+          <div class="resume-card-copy">
+            <div class="eyebrow">PREVIOUS SESSION <span class="eyebrow-divider">/</span> QUICK RESUME</div>
+            <strong id="resume-match-topic">Previous debate</strong>
+            <small id="resume-match-meta">Your saved match is ready to continue.</small>
+          </div>
+          <button id="resume-match-button" class="button button-secondary" type="button">Resume debate ↗</button>
         </div>
         <form id="setup-form" class="setup-grid">
           <div class="setup-main panel">
@@ -107,6 +116,6 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
-  <script src="./app.js?v=2.0.1"></script>
+  <script src="./app.js?v=2.0.2"></script>
 </body>
 </html>
