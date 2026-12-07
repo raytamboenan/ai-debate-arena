@@ -239,7 +239,11 @@ export class StudioService {
          FROM render_jobs WHERE owner_id = $1 AND idempotency_key = $2`,
         [ownerId, 'delete-project:' + projectId]
       );
-      if (existing.rowCount) return existing.rows[0];
+      if (existing.rowCount) {
+        const existingJob = existing.rows[0];
+        if (!existingJob) throw new AppError(500, 'DELETE_JOB_LOOKUP_FAILED', 'Existing cleanup job could not be loaded.');
+        return existingJob;
+      }
 
       await client.query(
         "UPDATE video_projects SET status = 'deleting', updated_at = NOW() WHERE project_id = $1 AND owner_id = $2",
