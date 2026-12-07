@@ -86,13 +86,13 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
-## Video Production Studio (Phase 1–3 foundation)
+## Video Production Studio (Phase 1–4 foundation)
 
 Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
 - [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
 
-Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Phase 3 menambahkan evaluasi respons dengan lima juri independen, penyimpanan hasil, retry per juri, dan input manual. Pemanggilan provider berbayar tetap nonaktif sampai lima profil dan batas biaya dikonfigurasi. Integrasi TTS/avatar dan MP4 renderer belum terhubung.
+Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Phase 3 menambahkan evaluasi respons dengan lima juri independen, penyimpanan hasil, retry per juri, dan input manual. Phase 4 menambahkan adapter TTS/avatar berbasis kontrak JSON, katalog voice/avatar yang dapat dikurasi, voice preview, antrean pembuatan audio dan talking-avatar clip, timing alignment, private asset storage, cache hash, dan batas biaya. Tidak ada vendor media yang dipilih secara default; provider dan katalog harus dikonfigurasi operator. MP4 renderer tetap menjadi Phase 5.
 
 ## Menjalankan tes
 
@@ -132,15 +132,24 @@ ai-debate-arena/
 │   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
 ├── api/
 │   ├── src/
+│   │   ├── providers/
+│   │   │   ├── judge/
+│   │   │   └── media/
+│   │   ├── services/
+│   │   │   ├── evaluations.ts
+│   │   │   └── media-generation.ts
+│   │   └── db/migrations/
 │   ├── test/
 │   ├── package.json
 │   └── README.md
 ├── docker-compose.video-studio.yml
 ├── tests/
-│   └── video-studio-phase1.test.cjs
+│   ├── video-studio-phase1.test.cjs
+│   ├── video-studio-phase3.test.cjs
+│   └── video-studio-phase4.test.cjs
 └── README.md
 ```
 
 ## Catatan versi
 
-Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Phase 2 menambahkan fondasi API dan penyimpanan privat, tetapi integrasi model AI, TTS, avatar, dan rendering video tetap menunggu fase berikutnya.
+Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Phase 2 menambahkan fondasi API dan penyimpanan privat. Phase 3 menambahkan response-level AI judges; Phase 4 menambahkan fondasi adapter TTS/avatar dan media generation yang tetap dikunci sampai provider, katalog berlisensi, dan batas biaya dikonfigurasi. MP4 renderer berada di Phase 5.

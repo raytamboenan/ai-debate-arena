@@ -102,6 +102,30 @@ export const evaluationQuerySchema = z.object({
   responseHash: z.string().regex(/^[a-f0-9]{64}$/i).optional()
 });
 
+const mediaGenerationBaseSchema = z.object({
+  role: z.enum(['A', 'B', 'moderator']),
+  turnId: z.string().trim().min(1).max(160).optional(),
+  moderatorScript: z.enum(['opening', 'transition', 'closing']).optional(),
+  speakingRate: z.number().min(0.7).max(1.3).default(1)
+}).strict();
+
+function validateMediaGeneration(value: { role: 'A' | 'B' | 'moderator'; turnId?: string; moderatorScript?: 'opening' | 'transition' | 'closing' }, context: z.RefinementCtx) {
+  if ((value.role === 'moderator' && (!value.moderatorScript || value.turnId)) ||
+      (value.role !== 'moderator' && (!value.turnId || value.moderatorScript))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Team generation requires turnId; moderator generation requires a moderatorScript.' });
+  }
+}
+
+export const mediaGenerationSchema = mediaGenerationBaseSchema.superRefine(validateMediaGeneration);
+
+export const confirmMediaGenerationSchema = mediaGenerationBaseSchema.extend({
+  confirmedEstimatedCostUsd: z.number().nonnegative().max(100000)
+}).strict().superRefine(validateMediaGeneration);
+
+export const voicePreviewSchema = z.object({
+  voiceId: z.string().trim().min(1).max(100)
+}).strict();
+
 export const projectIdParamsSchema = z.object({
   projectId: z.string().uuid()
 });
@@ -120,3 +144,5 @@ export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type PatchProjectInput = z.infer<typeof patchProjectSchema>;
 export type UploadUrlInput = z.infer<typeof uploadUrlSchema>;
 export type ManualEvaluationInput = z.infer<typeof manualEvaluationSchema>;
+export type MediaGenerationInput = z.infer<typeof mediaGenerationSchema>;
+export type ConfirmMediaGenerationInput = z.infer<typeof confirmMediaGenerationSchema>;

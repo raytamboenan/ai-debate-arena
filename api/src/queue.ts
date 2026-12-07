@@ -1,6 +1,7 @@
 import { Redis } from 'ioredis';
 import { Queue } from 'bullmq';
 import { config } from './config.js';
+import type { MediaGenerationJobPayload } from './providers/media/types.js';
 
 export const redis = new Redis(config.redisUrl, {
   maxRetriesPerRequest: null,
@@ -15,7 +16,8 @@ export type CleanupJobPayload = {
 
 export type JudgeEvaluationBatchJobPayload = { batchId: string; ownerId: string };
 export type JudgeEvaluationRetryJobPayload = { batchId: string; ownerId: string; judgeId: string };
-export type VideoQueueJobPayload = CleanupJobPayload | JudgeEvaluationBatchJobPayload | JudgeEvaluationRetryJobPayload;
+export type { MediaGenerationJobPayload };
+export type VideoQueueJobPayload = CleanupJobPayload | JudgeEvaluationBatchJobPayload | JudgeEvaluationRetryJobPayload | MediaGenerationJobPayload;
 
 export const videoQueue = new Queue<VideoQueueJobPayload>('ada-video-studio', {
   connection: redis,

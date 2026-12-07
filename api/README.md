@@ -1,6 +1,6 @@
 # Video Production Studio API
 
-Phase 2 backend foundation + Phase 3 response-level judge engine for AI Debate Arena Video Production Studio.
+Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media-generation foundation for AI Debate Arena Video Production Studio.
 
 ## Included in Phase 2
 
@@ -129,19 +129,68 @@ The response rubric reuses the Arena's five criteria, each scored 0–20: logic,
 
 Automated calls use a configurable OpenAI-compatible Chat Completions adapter. Configure all five profiles in the backend environment:
 
-- \`JUDGE_1_PROVIDER=openai-compatible\` through \`JUDGE_5_PROVIDER\`
+- `JUDGE_1_PROVIDER=openai-compatible` through `JUDGE_5_PROVIDER`
 - A model ID, model version, HTTPS endpoint, server-side API key, and estimated cost in USD for each judge
 - Change MODEL_VERSION whenever the provider, endpoint, model ID, or model snapshot changes; the judge-set cache key includes this version.
-- \`JUDGE_MAX_BATCH_COST_USD\`: maximum estimate for one five-judge batch
-- \`JUDGE_DAILY_BUDGET_USD\`: maximum estimated/recorded judge spend per user per day
-- \`JUDGE_TIMEOUT_MS\`: provider request timeout
+- `JUDGE_MAX_BATCH_COST_USD`: maximum estimate for one five-judge batch
+- `JUDGE_DAILY_BUDGET_USD`: maximum estimated/recorded judge spend per user per day
+- `JUDGE_TIMEOUT_MS`: provider request timeout
 
 The template intentionally sets both spending caps to zero and leaves profile examples commented out. Automated calls remain blocked until an operator supplies real provider configuration and explicit positive spending limits. The provider endpoint and API key are never returned to the browser. Actual cost remains null unless the provider integration reports a verified amount; the estimate is recorded before calls.
 
 ### Manual fallback and retry
 
-The manual endpoint creates five independent manual-entry seats. Each seat accepts integer scores from 0–20 for all five criteria and a rationale. Entries are labelled \`source=manual\`, not AI-generated. Failed AI judges can be retried individually; successful judges are not rerun.
+The manual endpoint creates five independent manual-entry seats. Each seat accepts integer scores from 0–20 for all five criteria and a rationale. Entries are labelled `source=manual`, not AI-generated. Failed AI judges can be retried individually; successful judges are not rerun.
 
 ### Migration and tests
 
-Run \`npm run migrate\` to apply \`002_response_judge_evaluations.sql\`. Run \`npm run typecheck\`, \`npm test\`, and \`npm run build\` before deployment. A trusted identity provider, HTTPS endpoints, provider terms review, real pricing verification, and a configured spending budget remain prerequisites for production use.
+Run `npm run migrate` to apply `002_response_judge_evaluations.sql`. Run `npm run typecheck`, `npm test`, and `npm run build` before deployment. A trusted identity provider, HTTPS endpoints, provider terms review, real pricing verification, and a configured spending budget remain prerequisites for production use.
+
+
+## Phase 4: voice and avatar media generation
+
+Phase 4 introduces a provider-neutral JSON contract. It does not select or bundle a commercial vendor. Configure a TTS provider and an avatar provider in the backend environment only; never put API keys in GitHub Pages, the browser, or localStorage.
+
+### Provider environment
+
+- `MEDIA_TTS_PROVIDER`, `MEDIA_TTS_MODEL`, `MEDIA_TTS_MODEL_VERSION`, `MEDIA_TTS_BASE_URL`, `MEDIA_TTS_API_KEY`, `MEDIA_TTS_COST_PER_1000_CHARS_USD`
+- `MEDIA_AVATAR_PROVIDER`, `MEDIA_AVATAR_MODEL`, `MEDIA_AVATAR_MODEL_VERSION`, `MEDIA_AVATAR_BASE_URL`, `MEDIA_AVATAR_API_KEY`, `MEDIA_AVATAR_COST_PER_MINUTE_USD`
+- `MEDIA_VOICE_CATALOG_JSON` and `MEDIA_AVATAR_CATALOG_JSON`: curated profile catalogs. Set `commercialUseApproved=true` only after the operator has reviewed the provider license, consent requirements, and permitted use.
+- `MEDIA_MAX_JOB_COST_USD` and `MEDIA_DAILY_BUDGET_USD`: both default to zero and block paid media generation until deliberately configured.
+- `MEDIA_TIMEOUT_MS` and `MEDIA_MAX_TEXT_CHARS`: request timeout and maximum source text length.
+
+### Generic TTS JSON contract
+
+The backend sends a bearer-authenticated JSON POST containing `model`, `voiceId`, `locale`, `text`, `speakingRate`, `outputFormat=mp3`, and `includeWordAlignment=true`.
+
+The provider must return JSON with:
+- `audioBase64`: base64-encoded audio bytes;
+- `contentType`: `audio/mpeg` or `audio/wav`;
+- `durationMs`: actual audio duration;
+- `alignment`: ordered word/segment entries with `text`, `startMs`, and `endMs`;
+- optional `requestId` and verified `actualCostUsd`.
+
+The API validates timing order and duration boundaries. Captions and avatar lip-sync must use this actual timing metadata, not estimated timestamps.
+
+### Generic avatar JSON contract
+
+The backend sends `model`, `avatarId`, `locale`, base64 source audio, audio content type/duration, `aspectRatio=16:9`, `outputFormat=mp4`, and `requireLipSync=true`.
+
+The provider must return JSON with `videoBase64`, `contentType=video/mp4`, `durationMs`, `lipSyncStatus=verified|unverified`, and optional request/cost metadata. The returned clip duration must match the source audio within the adapter tolerance. An unverified lip-sync result is recorded as unverified and must not be described as verified.
+
+### Media API routes
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/v1/media-providers/status` | Read provider readiness and budget configuration without secrets |
+| GET | `/api/v1/media-library` | Read approved and preview-only catalog metadata |
+| POST | `/api/v1/media/voice-preview` | Generate a short provider sample for a selected voice |
+| POST | `/api/v1/video-projects/:projectId/media-estimate` | Estimate a selected speaker/moderator scene |
+| POST | `/api/v1/video-projects/:projectId/media-generation` | Confirm estimate and queue private audio/avatar generation |
+| GET | `/api/v1/render-jobs/:jobId` | Read generation progress and resulting asset IDs |
+
+Team A/B generation reads only the matching team's selected completed response from the stored project snapshot, uses that team's assigned voice/avatar, and rejects role mismatches. Moderator scripts are generated from structured match data and produce voice only. Audio/video binaries are stored in private object storage; localStorage contains only project settings, job IDs, and metadata.
+
+Generation is idempotent by request key and caches audio/avatar outputs using provider/model version, voice/avatar identity, source text hash, locale, and speaking rate. Cost estimates are reserved before provider calls and checked against the rolling 24-hour user budget. Actual cost remains null unless the provider returns a verified amount.
+
+The configured catalogs are operator-supplied. The application does not independently verify license terms, consent, or commercial rights. Vendor selection and benchmark evidence for Indonesian and English remain rollout tasks.

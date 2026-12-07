@@ -48,6 +48,16 @@ export class PrivateObjectStorage {
     };
   }
 
+  async putObject(objectKey: string, body: Buffer, contentType: string, metadata: Record<string, string>) {
+    await this.client.send(new PutObjectCommand({
+      Bucket: config.s3Bucket,
+      Key: objectKey,
+      Body: body,
+      ContentType: contentType,
+      Metadata: metadata
+    }));
+  }
+
   async createDownloadUrl(objectKey: string, filename: string) {
     const command = new GetObjectCommand({
       Bucket: config.s3Bucket,
@@ -63,6 +73,15 @@ export class PrivateObjectStorage {
       Key: objectKey,
       ChecksumMode: 'ENABLED'
     }));
+  }
+
+  async getObject(objectKey: string): Promise<Buffer> {
+    const result = await this.client.send(new GetObjectCommand({
+      Bucket: config.s3Bucket,
+      Key: objectKey
+    }));
+    if (!result.Body) throw new Error('Stored media asset has no object body.');
+    return Buffer.from(await result.Body.transformToByteArray());
   }
 
   async deleteObject(objectKey: string) {

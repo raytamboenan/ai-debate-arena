@@ -138,5 +138,32 @@
         body: JSON.stringify({ scores: scores, rationale: rationale })
       });
     },
+    getMediaConfiguration: function () {
+      return request('/api/v1/media-providers/status');
+    },
+    getMediaLibrary: function () {
+      return request('/api/v1/media-library');
+    },
+    previewVoice: function (voiceId) {
+      return request('/api/v1/media/voice-preview', {
+        method: 'POST',
+        body: JSON.stringify({ voiceId: voiceId })
+      });
+    },
+    estimateMediaGeneration: function (projectId, payload) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/media-estimate', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+    generateMedia: function (projectId, payload, confirmedEstimatedCostUsd, idempotencyKey) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/media-generation', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(Object.assign({}, payload, {
+          confirmedEstimatedCostUsd: confirmedEstimatedCostUsd
+        }))
+      });
+    },
   });
 })(window, document);

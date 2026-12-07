@@ -1,7 +1,7 @@
 # AI Debate Arena Video Production Studio — Repository Implementation Plan
 
 **Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
-**Status:** Planned implementation; no video engine code is included in this documentation change.
+**Status:** Phase 1–3 foundations implemented; Phase 4 provider-neutral media generation foundation implemented. Vendor selection, rights verification, production credentials, and renderer remain gated.
 
 ## 1. Repository strategy
 
@@ -156,29 +156,38 @@ This is the target structure, not a claim that these directories already exist. 
 - No score is fabricated; failed judges can be retried independently.
 - Cost estimate and quota are checked before provider calls.
 
-### Phase 4 — Voice and Avatar Library integration
+### Phase 4 — Voice and Avatar Library integration (provider-neutral foundation implemented)
 
 **Repository paths**
-- `api/src/providers/tts/`
-- `api/src/providers/avatar/`
-- `api/src/services/media/`
+- `api/src/providers/media/types.ts`
+- `api/src/providers/media/http-json.ts`
+- `api/src/services/media-generation.ts`
+- `api/src/db/migrations/003_media_generation.sql`
 - `frontend-modules/avatar-library.js`
+- `frontend-modules/video-studio.js`
 
-**Work**
-1. Benchmark avatar and TTS vendors for Indonesian and English.
-2. Confirm commercial usage rights, API availability, lip-sync support, clip duration, cost, and data retention.
-3. Populate the curated library with stable avatar IDs and licensed previews.
-4. Add Team A, Team B, and moderator voice profiles.
-5. Generate voice assets and timing metadata from exact stored text.
-6. Generate avatar speaking clips and listener idle/reaction clips.
-7. Cache assets using provider + model + avatar + voice + text hash + settings.
+**Implemented foundation**
+1. Added provider-neutral TTS and avatar interfaces with a documented JSON adapter contract. No vendor is selected by default.
+2. Added operator-curated voice and avatar catalogs with language/locale, roles, preview URL, aspect ratio, maximum duration, and an explicit commercial-use approval gate.
+3. Added authenticated media-provider status/catalog endpoints and a short TTS voice-preview endpoint using provider sample text rather than debate transcript text.
+4. Added per-scene cost estimation and explicit cost confirmation before queueing speaker or moderator media generation.
+5. Added BullMQ media-generation jobs. Team A/B jobs synthesize only their own selected response and then request an avatar speech clip; moderator jobs synthesize structured narration only and never request an avatar.
+6. Added word-alignment validation, private S3 media storage, cache keys for audio and avatar outputs, provider usage/cost records, and job progress/results.
+7. Added UI voice preview controls, provider-backed avatar catalog entries, moderator voice-only handling, and per-scene generation/status controls.
 
-**Acceptance**
-- Team identities remain stable throughout the match.
-- Team voice and avatar assignments never cross.
-- Moderator voice appears without a moderator avatar.
-- Captions and lip-sync derive from actual audio timing.
-- Unsupported language/clip combinations are blocked before paid generation.
+**Configuration and rollout gates**
+- Provider endpoints, models, immutable model versions, API keys, and unit prices are configured only in the backend environment/secret manager.
+- Catalog records must be reviewed by the operator. `commercialUseApproved=true` is an explicit operator attestation, not an automatic legal determination by the app.
+- Both `MEDIA_MAX_JOB_COST_USD` and `MEDIA_DAILY_BUDGET_USD` default to zero. Paid generation and previews remain disabled until both are deliberately configured.
+- Sample profiles remain preview-only and cannot be used for provider generation.
+- The generic adapter contract requires audio bytes plus word-level alignment and MP4 avatar output with an explicit lip-sync status. Vendor-specific adapters may be added after benchmarking.
+
+**Still outstanding**
+- Benchmark and select a real TTS/avatar vendor for Indonesian and English.
+- Verify commercial rights, consent, retention, latency, supported clip length, and real provider pricing.
+- Populate the production catalogs with verified profiles and preview assets.
+- Generate listener idle/reaction clips; the current worker handles active speaker clips and moderator voice scripts.
+- Run end-to-end provider tests with approved credentials and private storage.
 
 ### Phase 5 — Hybrid timeline editor and cinematic renderer
 

@@ -32,7 +32,15 @@ const testConfig: AppConfig = {
   judgeProfiles: [],
   judgeMaxBatchCostUsd: 0,
   judgeDailyBudgetUsd: 0,
-  judgeTimeoutMs: 45000
+  judgeTimeoutMs: 45000,
+  mediaTts: null,
+  mediaAvatar: null,
+  mediaVoiceProfiles: [],
+  mediaAvatarProfiles: [],
+  mediaMaxJobCostUsd: 0,
+  mediaDailyBudgetUsd: 0,
+  mediaTimeoutMs: 60000,
+  mediaMaxTextChars: 12000
 };
 
 const snapshot: MatchSnapshotInput = {

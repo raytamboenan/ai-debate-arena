@@ -8,6 +8,7 @@ on:
       - feature/video-production-studio-phase-1
       - feature/video-production-studio-phase-2
       - feature/video-production-studio-phase-3
+      - feature/video-production-studio-phase-4
   pull_request:
     branches:
       - main
@@ -30,9 +31,12 @@ jobs:
         run: node --test tests/video-studio-phase1.test.cjs
       - name: Run Video Studio Phase 3 UI tests
         run: node --test tests/video-studio-phase3.test.cjs
+      - name: Run Video Studio Phase 4 media UI tests
+        run: node --test tests/video-studio-phase4.test.cjs
       - name: Check frontend JavaScript syntax
         run: |
           node --check app.js
           node --check frontend-modules/api-client.js
           node --check frontend-modules/judge-evaluations.js
           node --check frontend-modules/video-studio.js
+          node --check frontend-modules/avatar-library.js
