@@ -343,3 +343,13 @@ a{color:inherit}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 .section-heading-copy{min-width:0;position:relative;z-index:1}
+
+/* Saved match is available without hijacking the new Arena landing page */
+.resume-card{display:flex;align-items:center;gap:15px;margin:-3px 0 18px;padding:15px 17px;border:1px solid rgba(98,231,247,.2);border-radius:15px;background:linear-gradient(105deg,rgba(98,231,247,.075),rgba(167,139,250,.075) 55%,rgba(18,22,42,.92));box-shadow:inset 0 1px rgba(255,255,255,.035),0 12px 35px rgba(0,0,0,.12)}
+.resume-card-mark{width:38px;height:38px;display:grid;place-items:center;flex:none;border:1px solid rgba(98,231,247,.24);border-radius:11px;background:rgba(98,231,247,.09);color:var(--cyan);font-size:19px}
+.resume-card-copy{min-width:0;flex:1}
+.resume-card-copy .eyebrow{font-size:8px}
+.resume-card-copy strong,.resume-card-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resume-card-copy strong{font-size:12px;margin-top:4px}
+.resume-card-copy small{font-size:9px;color:var(--muted);margin-top:3px}
+@media(max-width:600px){.resume-card{align-items:flex-start;flex-wrap:wrap;padding:13px}.resume-card-copy{width:calc(100% - 55px)}.resume-card .button{width:100%}}
