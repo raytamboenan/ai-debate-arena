@@ -8,6 +8,7 @@ const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   DATABASE_URL: z.string().min(1),
+  DATABASE_SSL: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   REDIS_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32),
   JWT_ISSUER: z.string().min(1),
@@ -32,6 +33,19 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+if (env.NODE_ENV === 'production') {
+  if (!env.DATABASE_SSL) throw new Error('DATABASE_SSL=true is required in production.');
+  if (env.CORS_ORIGINS.split(',').some((origin) => !origin.trim().startsWith('https://'))) {
+    throw new Error('Production CORS_ORIGINS must contain HTTPS origins only.');
+  }
+  if (env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith('https://')) {
+    throw new Error('S3_ENDPOINT must use HTTPS in production.');
+  }
+  if (env.JWT_SECRET.toLowerCase().includes('change-before-deploy') || env.JWT_SECRET.toLowerCase().includes('local-development')) {
+    throw new Error('Replace the development JWT secret before production deployment.');
+  }
+}
+
 export const config = Object.freeze({
   nodeEnv: env.NODE_ENV,
   isProduction: env.NODE_ENV === 'production',
@@ -40,6 +54,7 @@ export const config = Object.freeze({
   logLevel: env.LOG_LEVEL,
   trustProxy: env.TRUST_PROXY,
   databaseUrl: env.DATABASE_URL,
+  databaseSsl: env.DATABASE_SSL,
   redisUrl: env.REDIS_URL,
   jwtSecret: env.JWT_SECRET,
   jwtIssuer: env.JWT_ISSUER,
