@@ -226,7 +226,7 @@ export class StudioService {
   }
 
   async deleteProject(ownerId: string, projectId: string) {
-    const job = await inTransaction(async (client) => {
+    const job = await this.transaction(async (client) => {
       const project = await client.query<{ project_id: string; status: string }>(
         'SELECT project_id, status FROM video_projects WHERE project_id = $1 AND owner_id = $2 FOR UPDATE',
         [projectId, ownerId]
@@ -435,6 +435,7 @@ export class StudioService {
       throw new AppError(409, 'JOB_CANNOT_BE_CANCELLED', 'This job type does not support cancellation yet.');
     }
 
+    if (!this.queue) throw new AppError(503, 'QUEUE_UNAVAILABLE', 'Background queue is not configured.');
     if (job.queue_job_id) {
       const queued = await this.queue.getJob(job.queue_job_id);
       if (queued) {
@@ -476,7 +477,7 @@ export class StudioService {
       );
     }
 
-    await inTransaction(async (client) => {
+    await this.transaction(async (client) => {
       await client.query(
         'DELETE FROM video_projects WHERE project_id = $1 AND owner_id = $2',
         [payload.projectId, payload.ownerId]
