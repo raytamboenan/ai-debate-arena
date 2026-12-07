@@ -59,6 +59,7 @@
     const store = readProjects();
     const project = store.projects.find(function (item) { return item.projectId === activeProjectId; });
     if (!project) return false;
+    if (project.backendProjectId && project.backendSyncState === 'synced') project.backendSyncState = 'pending';
     mutator(project);
     project.updatedAt = new Date().toISOString();
     return writeProjects(store);
@@ -203,7 +204,7 @@
     const selectedVoiceA = Library.getVoice(voices.A);
     const selectedVoiceB = Library.getVoice(voices.B);
     const selectedVoiceM = Library.getVoice(voices.moderator);
-    return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">' + (project.backendProjectId ? 'BACKEND SYNCED' : 'DRAFT · LOCAL ONLY') + '</span></div>' +
+    return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">' + (project.backendSyncState === 'syncing' ? 'SYNCING' : project.backendSyncState === 'pending' ? 'SYNC PENDING' : project.backendProjectId && project.backendSyncState === 'synced' ? 'BACKEND SYNCED' : 'DRAFT · LOCAL ONLY') + '</span></div>' +
       '<div class="studio-project-grid">' +
       '<div class="studio-project-main">' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">01 / AVATAR LIBRARY</span><h3>Choose your competitors</h3><p>Assign one consistent avatar to each team.</p></div><span class="studio-tag studio-tag-neutral">6 sample profiles</span></div>' +
