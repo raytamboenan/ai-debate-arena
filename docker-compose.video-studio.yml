@@ -56,6 +56,19 @@ services:
       mc mb --ignore-existing local/ada-video-private &&
       mc anonymous set none local/ada-video-private
 
+  migrate:
+    build:
+      context: ./api
+    env_file:
+      - ./api/.env
+    environment:
+      DATABASE_URL: postgres://ada:ada_dev_password@postgres:5432/ai_debate_arena
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: ./api
@@ -77,6 +90,8 @@ services:
       redis:
         condition: service_healthy
       minio-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
     ports:
       - "8080:8080"
@@ -107,6 +122,8 @@ services:
       redis:
         condition: service_healthy
       minio-init:
+        condition: service_completed_successfully
+      migrate:
         condition: service_completed_successfully
 
 volumes:
