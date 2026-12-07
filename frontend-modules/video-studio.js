@@ -203,7 +203,7 @@
     const selectedVoiceA = Library.getVoice(voices.A);
     const selectedVoiceB = Library.getVoice(voices.B);
     const selectedVoiceM = Library.getVoice(voices.moderator);
-    return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">DRAFT · LOCAL ONLY</span></div>' +
+    return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">' + (project.backendProjectId ? 'BACKEND SYNCED' : 'DRAFT · LOCAL ONLY') + '</span></div>' +
       '<div class="studio-project-grid">' +
       '<div class="studio-project-main">' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">01 / AVATAR LIBRARY</span><h3>Choose your competitors</h3><p>Assign one consistent avatar to each team.</p></div><span class="studio-tag studio-tag-neutral">6 sample profiles</span></div>' +
@@ -329,6 +329,54 @@
     notify('Scene override disimpan. Data debat sumber tidak berubah.');
   }
 
+  async function syncProject() {
+    const project = getProject();
+    const match = project ? getMatch(project.matchId) : null;
+    if (!project || !match) return;
+    if (!API || !API.isReady()) {
+      notify('Backend URL atau identity provider belum dikonfigurasi. Tidak ada data yang diunggah.');
+      return;
+    }
+    if (project.matchSnapshotHash !== Schema.hashSnapshot(match)) {
+      notify('Snapshot pertandingan sudah berubah. Buat draft baru sebelum sinkronisasi.');
+      return;
+    }
+    try {
+      updateProject(function (item) { item.backendSyncState = 'syncing'; });
+      render();
+      let result;
+      if (project.backendProjectId) {
+        result = await API.updateProject(project.backendProjectId, {
+          config: project.config,
+          sceneOverrides: project.sceneOverrides
+        });
+      } else {
+        result = await API.createProject({
+          schemaVersion: project.schemaVersion,
+          matchSnapshot: match,
+          matchSnapshotHash: project.matchSnapshotHash,
+          config: project.config,
+          scenePlan: project.scenePlan,
+          sceneOverrides: project.sceneOverrides
+        }, 'ada-video-' + project.projectId);
+      }
+      const backendId = project.backendProjectId || (result.project && result.project.projectId);
+      if (!backendId) throw new Error('Backend tidak mengembalikan project ID.');
+      updateProject(function (item) {
+        item.backendProjectId = backendId;
+        item.backendSyncState = 'synced';
+      });
+      render();
+      notify(project.backendProjectId
+        ? 'Pengaturan project berhasil disinkronkan ke backend.'
+        : 'Snapshot pertandingan terpilih berhasil dikirim ke backend.');
+    } catch (error) {
+      updateProject(function (item) { item.backendSyncState = 'local'; });
+      render();
+      notify(error && error.message ? error.message : 'Sinkronisasi backend gagal.');
+    }
+  }
+
   function previewLayout() {
     const project = getProject();
     const match = project ? getMatch(project.matchId) : null;
@@ -365,6 +413,7 @@
       return;
     }
     if (action === 'save-scene') { saveScene(); return; }
+    if (action === 'sync-project') { syncProject(); return; }
     if (action === 'preview-layout') { previewLayout(); }
   }
 
