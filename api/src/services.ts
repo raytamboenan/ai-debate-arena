@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Queue } from 'bullmq';
-import type IORedis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { AppError } from './errors.js';
 import { sha256Json } from './hash.js';
 import { config } from './config.js';
@@ -87,7 +87,7 @@ export class StudioService {
   constructor(
     private readonly pool: Pool,
     private readonly queue: Queue<CleanupJobPayload> | null,
-    private readonly redis: IORedis,
+    private readonly redis: Redis,
     private readonly storage: PrivateObjectStorage
   ) {}
 
