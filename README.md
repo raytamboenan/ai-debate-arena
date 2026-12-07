@@ -4,6 +4,8 @@ Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual
 
 ## Fitur v2.0
 
+- Antarmuka arena diperbarui dengan visual dark-glass, aksen violet/cyan, responsif untuk desktop dan mobile, serta panel konfigurasi dan protokol pertandingan.
+
 - Debat satu mosi dengan pertukaran argumen dinamis, bukan pidato yang kaku per ronde.
 - Pernyataan pembuka membangun kasus awal; setiap giliran berikutnya wajib menanggapi setidaknya satu argumen spesifik dari tim lawan.
 - Atur nama peserta, model/versi yang digunakan, serta posisi PRO/CONTRA.
