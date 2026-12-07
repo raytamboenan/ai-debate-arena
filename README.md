@@ -143,4 +143,4 @@ ai-debate-arena/
 
 ## Catatan versi
 
-Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Integrasi API model, sinkronisasi cloud, audio, avatar, dan rendering video belum termasuk.
+Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Phase 2 menambahkan fondasi API dan penyimpanan privat, tetapi integrasi model AI, TTS, avatar, dan rendering video tetap menunggu fase berikutnya.
