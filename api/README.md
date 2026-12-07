@@ -102,6 +102,7 @@ Preview and render route shapes are reserved, but return HTTP 409 until the rend
 - Run `npm run migrate` before starting the API.
 - Database migrations are serialized with a PostgreSQL advisory lock.
 - The object bucket must remain private. Do not enable public bucket access.
+- Configure bucket-level S3 CORS separately from API CORS. The local MinIO bootstrap applies `api/config/s3-cors.json`; production storage must allow only the deployed frontend origin and the required `PUT`, `GET`, and `HEAD` methods.
 - Signed URLs expire after the configured 60–900 second interval.
 - Upload size is capped by `MAX_UPLOAD_BYTES` and MIME types are allowlisted. When a SHA-256 is supplied, S3 checksum validation is required during upload completion.
 - Project deletion runs through BullMQ with retry/backoff; job status remains queryable after project metadata is deleted.
