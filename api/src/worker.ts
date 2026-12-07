@@ -11,7 +11,7 @@ const connection = new IORedis(config.redisUrl, {
   enableReadyCheck: true
 });
 const storage = new PrivateObjectStorage();
-const service = new StudioService(pool, null as never, connection, storage);
+const service = new StudioService(pool, null, connection, storage);
 
 const worker = new Worker<CleanupJobPayload>(
   'ada-video-studio',
