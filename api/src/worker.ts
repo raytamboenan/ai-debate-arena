@@ -1,12 +1,12 @@
 import { Worker, type Job } from 'bullmq';
-import IORedis from 'ioredis';
+import { Redis } from 'ioredis';
 import { config } from './config.js';
 import { pool } from './db.js';
 import type { CleanupJobPayload } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 
-const connection = new IORedis(config.redisUrl, {
+const connection = new Redis(config.redisUrl, {
   maxRetriesPerRequest: null,
   enableReadyCheck: true
 });
