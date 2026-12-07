@@ -66,6 +66,26 @@
         method: 'POST', body: JSON.stringify(payload)
       });
     },
+    uploadAsset: async function (projectId, file, kind, sha256) {
+      const intent = await request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/upload-url', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: kind,
+          filename: file.name,
+          contentType: file.type,
+          sizeBytes: file.size,
+          sha256: sha256
+        })
+      });
+      const uploaded = await fetch(intent.uploadUrl, {
+        method: 'PUT',
+        headers: intent.headers,
+        body: file,
+        credentials: 'omit'
+      });
+      if (!uploaded.ok) throw new Error('Upload media gagal (' + uploaded.status + ').');
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(intent.assetId) + '/complete', { method: 'POST' });
+    },
     completeUpload: function (projectId, assetId) {
       return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(assetId) + '/complete', { method: 'POST' });
     },
