@@ -25,10 +25,12 @@ export class PrivateObjectStorage {
   }
 
   async createUploadUrl(objectKey: string, contentType: string, sha256?: string) {
+    const checksum = sha256 ? Buffer.from(sha256, 'hex').toString('base64') : undefined;
     const command = new PutObjectCommand({
       Bucket: config.s3Bucket,
       Key: objectKey,
       ContentType: contentType,
+      ChecksumSHA256: checksum,
       Metadata: sha256 ? { sha256 } : undefined
     });
     const url = await getSignedUrl(this.client, command, {
@@ -39,7 +41,7 @@ export class PrivateObjectStorage {
       expiresIn: config.signedUrlTtlSeconds,
       headers: Object.assign(
         { 'Content-Type': contentType },
-        sha256 ? { 'x-amz-meta-sha256': sha256 } : {}
+        sha256 ? { 'x-amz-meta-sha256': sha256, 'x-amz-checksum-sha256': checksum as string } : {}
       )
     };
   }
@@ -56,7 +58,8 @@ export class PrivateObjectStorage {
   async headObject(objectKey: string) {
     return this.client.send(new HeadObjectCommand({
       Bucket: config.s3Bucket,
-      Key: objectKey
+      Key: objectKey,
+      ChecksumMode: 'ENABLED'
     }));
   }
 
