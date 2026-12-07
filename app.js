@@ -77,6 +77,28 @@
 
   function renderSetup() {
     $('setup-view').classList.remove('hidden');
+    const match = currentMatch();
+    const card = $('resume-card');
+    if (!match) {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    $('resume-match-topic').textContent = match.topic || 'Untitled debate';
+    const answered = answeredCount(match);
+    const state = match.status === 'completed' ? 'RESULT READY' : match.status === 'judging' ? 'JURY SESSION' : 'DEBATE IN PROGRESS';
+    $('resume-match-meta').textContent = `${match.teamA.name} vs ${match.teamB.name} · ${answered} turns answered · ${state}`;
+    $('resume-match-button').textContent = match.status === 'completed' ? 'View final results ↗' : match.status === 'judging' ? 'Continue jury panel ↗' : 'Resume debate ↗';
+  }
+
+  function resumeCurrentMatch() {
+    const match = currentMatch();
+    if (!match) return;
+    if (match.status === 'completed') setView('results');
+    else if (match.status === 'judging') {
+      activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed));
+      setView('judging');
+    } else setView('debate');
   }
 
   function createMatch(form) {
@@ -654,13 +676,8 @@ ${transcript}`;
   });
 
   $('setup-form').addEventListener('submit', (event) => { event.preventDefault(); createMatch(event.currentTarget); });
-  $('nav-arena').addEventListener('click', () => {
-    const match = currentMatch();
-    if (!match) setView('setup');
-    else if (match.status === 'completed') setView('results');
-    else if (match.status === 'judging') setView('judging');
-    else setView('debate');
-  });
+  $('nav-arena').addEventListener('click', () => setView('setup'));
+  $('resume-match-button').addEventListener('click', resumeCurrentMatch);
   $('brand-home').addEventListener('click', (event) => { event.preventDefault(); $('nav-arena').click(); });
   $('nav-history').addEventListener('click', () => setView('history'));
   $('backup-button').addEventListener('click', exportBackup);
@@ -675,13 +692,8 @@ ${transcript}`;
   window.addEventListener('beforeunload', () => { if (data.matches.length) persist(); });
 
   $('history-count').textContent = String(data.matches.length);
-  if (data.currentMatchId && currentMatch()) {
-    const match = currentMatch();
-    if (match.status === 'completed') setView('results');
-    else if (match.status === 'judging') { activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed)); setView('judging'); }
-    else setView('debate');
-  } else {
-    data.currentMatchId = null;
-    setView('setup');
-  }
+  if (!currentMatch()) data.currentMatchId = null;
+  // Always open the redesigned Arena landing page first.
+  // A saved match remains available through the explicit Resume card.
+  setView('setup');
 })();
