@@ -92,17 +92,26 @@ Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
 - [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
 
-Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, output profile, serta API client yang belum diaktifkan. Katalog dan preview masih berupa fixture/layout mockup: tidak ada avatar provider, TTS, AI judge per respons, backend, media storage, atau video renderer yang terhubung. Tidak ada transkrip yang diunggah. Aplikasi GitHub Pages tetap menjadi frontend statis.
+Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Avatar/TTS providers, AI response judges, dan MP4 renderer belum terhubung.
 
-## Menjalankan tes Phase 1
+## Menjalankan tes
 
-Persyaratan: Node.js 18 atau lebih baru. Dari root repository, jalankan:
+Phase 1 frontend smoke tests (Node.js 18+):
 
 ```bash
 node --test tests/video-studio-phase1.test.cjs
 ```
 
-Tes ini memeriksa kontrak draft project, snapshot hash, scene planner, UI smoke flow, dan perilaku API client saat backend belum dikonfigurasi.
+Phase 2 API (Node.js 22+), dari folder `api/`:
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+Lihat [API README](./api/README.md) untuk menjalankan PostgreSQL, Redis, MinIO, migrasi database, API, dan worker secara lokal.
 
 ## Struktur file
 
@@ -121,6 +130,12 @@ ai-debate-arena/
 ├── docs/
 │   ├── VIDEO_PRODUCTION_SPEC_V1.md
 │   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
+├── api/
+│   ├── src/
+│   ├── test/
+│   ├── package.json
+│   └── README.md
+├── docker-compose.video-studio.yml
 ├── tests/
 │   └── video-studio-phase1.test.cjs
 └── README.md
