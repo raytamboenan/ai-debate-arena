@@ -77,7 +77,7 @@ Send a short-lived JWT as `Authorization: Bearer <token>`. The API verifies:
 - signature: HS256 using `JWT_SECRET`.
 - production requires `DATABASE_SSL=true`, HTTPS CORS origins, an HTTPS S3 endpoint when explicitly configured, and a non-development JWT secret.
 
-The API does not create users or issue tokens. For production, prefer a managed identity provider and a managed secret store. Do not place access tokens in localStorage. The frontend API client expects an injected `window.ADA_AUTH.getAccessToken()` function supplied by the chosen authentication integration.
+The API does not create users or issue tokens. For production, prefer a managed identity provider and a managed secret store. For AWS S3, omit both S3 access-key variables to use the standard workload/instance credential chain; provide both together for S3-compatible services such as R2 or MinIO. Do not place access tokens in localStorage. The frontend API client expects an injected `window.ADA_AUTH.getAccessToken()` function supplied by the chosen authentication integration.
 
 ## API endpoints
 
