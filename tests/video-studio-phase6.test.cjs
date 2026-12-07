@@ -158,3 +158,18 @@ test('legacy JSON backups import safely and remain exportable as version 3', asy
   assert.equal(exported.matches.length, 1);
   assert.equal(exported.matches[0].turns[0].response, 'A saved legacy response.');
 });
+
+test('frontend sources do not contain backend credential variable names', () => {
+  const frontendFiles = [
+    'app.js',
+    'frontend-modules/api-client.js',
+    'frontend-modules/video-studio.js',
+    'frontend-modules/avatar-library.js',
+    'frontend-modules/judge-evaluations.js'
+  ];
+  const secretNames = /\b(?:JWT_SECRET|S3_SECRET_ACCESS_KEY|MEDIA_TTS_API_KEY|MEDIA_AVATAR_API_KEY|JUDGE_[1-5]_API_KEY)\b/;
+  for (const relativePath of frontendFiles) {
+    const source = fs.readFileSync(path.join(__dirname, '..', relativePath), 'utf8');
+    assert.doesNotMatch(source, secretNames, relativePath + ' must not contain backend secret variable names');
+  }
+});
