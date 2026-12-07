@@ -15,6 +15,9 @@ const SceneFrame: React.FC<{ input: RendererInput; scene: RendererScene; asset?:
       ? <OffthreadVideo src={staticFile(asset.videoPath)} muted style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }} />
       : null}
     <AbsoluteFill style={{ background: 'linear-gradient(90deg,rgba(4,8,18,.82),rgba(4,8,18,.18))' }} />
+    {input.preview && scene.kind === 'speaker' && asset?.lipSyncStatus !== 'verified'
+      ? <div style={{ position: 'absolute', top: 82, right: 112, zIndex: 10, padding: '12px 18px', borderRadius: 8, background: 'rgba(126, 77, 24, .92)', color: '#fff', fontSize: 20, letterSpacing: 2 }}>LIP-SYNC NOT VERIFIED · PREVIEW</div>
+      : null}
     <div style={{ position: 'absolute', left: 112, top: 82, fontSize: 26, letterSpacing: 8, color: '#9db8e8' }}>AI DEBATE ARENA</div>
     <div style={{ position: 'absolute', left: 112, top: 270, maxWidth: 1500 }}>
       <div style={{ fontSize: 30, color: '#83a8e8', letterSpacing: 4, marginBottom: 26 }}>{scene.kind.toUpperCase().replaceAll('-', ' ')}</div>
