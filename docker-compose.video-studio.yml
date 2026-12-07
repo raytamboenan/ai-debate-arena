@@ -51,10 +51,13 @@ services:
       minio:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-c"]
+    volumes:
+      - ./api/config/s3-cors.json:/cors.json:ro
     command: >
       mc alias set local http://minio:9000 ada_minio_user ada_minio_password_change_me &&
       mc mb --ignore-existing local/ada-video-private &&
-      mc anonymous set none local/ada-video-private
+      mc anonymous set none local/ada-video-private &&
+      mc cors set local/ada-video-private /cors.json
 
   migrate:
     build:
