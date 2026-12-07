@@ -1,6 +1,6 @@
 # AI Debate Arena Video Production Studio — Technical Specification V1.0
 
-**Status:** Approved product direction; implementation not yet started  
+**Status:** Approved product direction; Phase 1 frontend and Phase 2 backend foundation implemented on the feature branch. Provider integrations and video rendering remain unimplemented.  
 **Scope:** Universal video production for every debate category and motion  
 **Owner repository:** `raytamboenan/ai-debate-arena`
 
