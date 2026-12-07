@@ -257,7 +257,7 @@ ${transcript}`;
       <div class="match-meta"><div class="meta-card"><div class="meta-label">Mosi debat</div><div class="meta-value">${escapeHTML(match.topic)}</div></div><div class="meta-card"><div class="meta-label">Team A · ${escapeHTML(match.teamA.name)}</div><div class="meta-value">${escapeHTML(match.teamA.model || 'Model belum dicatat')} ${sideChip(match.teamA.side)}</div></div><div class="meta-card"><div class="meta-label">Team B · ${escapeHTML(match.teamB.name)}</div><div class="meta-value">${escapeHTML(match.teamB.model || 'Model belum dicatat')} ${sideChip(match.teamB.side)}</div></div></div>
       <div class="progress-card"><div class="progress-top"><span>Progres pertandingan</span><strong>${done} / ${progressTotal} giliran · ${progress}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div></div>
       <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>${match.status === 'debate_closed' ? 'Debat resmi ditutup' : match.finalExchange ? 'Final exchange selesai' : 'Batas giliran utama tercapai'}</h3><p>${match.status === 'debate_closed' ? 'Transkrip siap dinilai oleh panel lima juri.' : match.finalExchange ? 'Kedua tim telah menyampaikan respons terakhir. Tutup debat untuk memulai penilaian.' : 'Kedua tim telah menyelesaikan lima giliran utama. Moderator dapat menutup debat atau meminta final exchange.'}</p>${match.status === 'debate_closed' ? '<button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button>' : match.finalExchange ? '<button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button>' : '<button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Evaluasi moderator</button><button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>'}</div>` : `
-        <div class="turn-topline"><span class="round-label">ROUND ${String(activeTurn.round).padStart(2, '0')} / ${String(match.rounds).padStart(2, '0')}</span><span class="small-muted">GILIRAN ${index + 1} DARI ${progressTotal}</span></div>
+        <div class="turn-topline"><span class="round-label">ROUND ${String(activeTurn.round).padStart(2, '0')}</span><span class="small-muted">GILIRAN ${index + 1} DARI ${progressTotal}</span></div>
         <h3 class="turn-stage">${escapeHTML(activeTurn.stage)}</h3><p class="turn-description">${escapeHTML(stageDescription(activeTurn.stage))}</p>
         <div class="speaker-card"><span class="speaker-avatar ${activeTurn.team.toLowerCase()}">${activeTurn.team}</span><div class="speaker-info"><strong>${escapeHTML(currentTeam.name)}</strong><small>${escapeHTML(currentTeam.model || 'Model belum dicatat')} · Team ${activeTurn.team} · ${currentTeam.side}</small></div>${sideChip(currentTeam.side)}</div>
         <div class="prompt-box"><div class="prompt-box-head"><strong>✦ PROMPT UNTUK ${escapeHTML(currentTeam.name.toUpperCase())}</strong><button class="button button-secondary" type="button" data-action="copy-debate-prompt">Copy prompt</button></div><pre class="prompt-preview">${escapeHTML(prompt)}</pre></div>
@@ -552,7 +552,13 @@ ${transcript}`;
       const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       const nextTeam = turn.team === 'A' ? 'B' : 'A';
       const nextTeamCount = nextTeam === 'A' ? countA : countB;
-      if (!match.finalExchange && nextTeamCount < MAX_TURNS_PER_TEAM) {
+      if (match.finalExchange) {
+        const finalAnswered = match.turns.filter(t => t.stage === 'Final exchange' && String(t.response || '').trim()).length;
+        const hasPending = match.turns.some(t => !String(t.response || '').trim());
+        if (!hasPending && finalAnswered < 2) {
+          match.turns.push({ round: turn.round, stage: 'Final exchange', team: nextTeam, response: '' });
+        }
+      } else if (nextTeamCount < MAX_TURNS_PER_TEAM) {
         match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Argument exchange', team: nextTeam, response: '' });
       }
       match.updatedAt = new Date().toISOString();
@@ -626,11 +632,18 @@ ${transcript}`;
     if (editButton) {
       const match = currentMatch(); const index = Number(editButton.dataset.editTurn);
       if (!match || !Number.isInteger(index) || !match.turns[index]) return;
-      showConfirm('Edit respons ronde ini?', 'Respons pada giliran ini dan semua giliran setelahnya akan dihapus. Penilaian juri juga akan direset karena transkrip berubah.', () => {
-        for (let i = index; i < match.turns.length; i++) match.turns[i].response = '';
+      const wasFinalExchange = match.turns[index].stage === 'Final exchange';
+      showConfirm('Edit respons ronde ini?', 'Giliran ini dan seluruh giliran setelahnya akan dibuat ulang. Penilaian juri akan direset karena transkrip berubah.', () => {
+        match.turns = match.turns.slice(0, index + 1);
+        match.turns[index].response = '';
+        match.finalExchange = wasFinalExchange;
+        match.turns[index].stage = wasFinalExchange ? 'Final exchange' : index === 0 ? 'Opening statement' : 'Argument exchange';
         match.judges.forEach((judge) => { judge.scores = blankScores(); judge.notes = ''; judge.completed = false; });
-        match.status = 'debate'; match.updatedAt = new Date().toISOString(); activeJudgeIndex = 0; persist(); setView('debate');
-        showToast('Giliran dipilih untuk diedit.');
+        match.status = 'debate';
+        delete match.moderatorDecision;
+        delete match.moderatorNote;
+        match.updatedAt = new Date().toISOString(); activeJudgeIndex = 0; persist(); setView('debate');
+        showToast('Giliran dipilih untuk diedit. Giliran setelahnya akan dibuat ulang otomatis.');
       });
       return;
     }
