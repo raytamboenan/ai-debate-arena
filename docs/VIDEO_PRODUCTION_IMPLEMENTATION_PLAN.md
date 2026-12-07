@@ -1,0 +1,245 @@
+# AI Debate Arena Video Production Studio — Repository Implementation Plan
+
+**Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
+**Status:** Planned implementation; no video engine code is included in this documentation change.
+
+## 1. Repository strategy
+
+Keep the existing root-level static application deployable through GitHub Pages. Add backend and renderer as separate deployable projects inside the same repository. This avoids moving or breaking the current static frontend while giving media processing a proper server runtime.
+
+Target repository layout:
+
+```text
+ai-debate-arena/
+├── index.html                 # Existing GitHub Pages frontend
+├── styles.css                 # Existing design system
+├── app.js                     # Existing debate application
+├── logo.svg
+├── README.md
+├── docs/
+│   ├── VIDEO_PRODUCTION_SPEC_V1.md
+│   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
+├── frontend-modules/
+│   ├── api-client.js
+│   ├── video-studio.js
+│   ├── video-studio.css
+│   └── avatar-library.js
+├── api/
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── src/
+│       ├── server.ts
+│       ├── routes/
+│       ├── auth/
+│       ├── database/
+│       ├── providers/
+│       │   ├── judge/
+│       │   ├── tts/
+│       │   ├── avatar/
+│       │   └── storage/
+│       ├── jobs/
+│       ├── schemas/
+│       └── services/
+├── renderer/
+│   ├── package.json
+│   ├── remotion.config.ts
+│   └── src/
+│       ├── compositions/
+│       ├── scenes/
+│       ├── components/
+│       ├── timeline/
+│       ├── audio/
+│       ├── captions/
+│       └── render-worker.ts
+└── tests/
+    ├── fixtures/
+    ├── migrations/
+    └── render/
+```
+
+This is the target structure, not a claim that these directories already exist. Keep frontend changes additive and do not convert the whole app to a new framework as a prerequisite.
+
+## 2. Delivery phases
+
+### Phase 0 — Specification and architecture baseline
+
+**Deliverables**
+- Product/technical specification.
+- Repository implementation plan.
+- Explicit list of unresolved provider and infrastructure gates.
+
+**Acceptance**
+- Product decisions are recorded.
+- Existing app limitations are documented accurately.
+- No production code or paid API integration is implied by documentation alone.
+
+### Phase 1 — Data contracts and frontend Video Studio shell
+
+**Repository paths**
+- `frontend-modules/api-client.js`
+- `frontend-modules/video-studio.js`
+- `frontend-modules/video-studio.css`
+- `frontend-modules/avatar-library.js`
+- `app.js`, `index.html`, `styles.css` (small integration changes)
+- `tests/fixtures/`
+
+**Work**
+1. Define and validate match snapshot, Video Project, scene timeline, asset, render-job, and per-turn evaluation schemas.
+2. Add stable turn IDs and additive `judgeEvaluations` migration.
+3. Preserve the existing `match.judges` final evaluation array.
+4. Add a Video Production Studio navigation entry and view, initially behind a feature flag.
+5. Build Avatar Library selection using fixture metadata only; clearly mark providers as not connected.
+6. Build voice role settings, output settings, automatic scene list, per-scene override controls, preview placeholder, and cost-estimate placeholder.
+7. Add a deliberate "Create Video Project" action that snapshots only the selected match.
+
+**Acceptance**
+- Existing matches and old backup files load unchanged.
+- Video settings never store audio/video blobs in localStorage.
+- Studio works in a disconnected/demo state without claiming a render was created.
+- No existing debate screen or result calculation is rewritten.
+
+### Phase 2 — Backend foundation and secure project lifecycle
+
+**Repository paths**
+- `api/`
+- `api/src/auth/`
+- `api/src/database/`
+- `api/src/routes/`
+- `api/src/jobs/`
+- `api/src/providers/storage/`
+
+**Work**
+1. Create Node.js LTS + TypeScript API service.
+2. Add authentication, ownership checks, rate limiting, input validation, CORS allowlist, and health endpoint.
+3. Create PostgreSQL migrations for video projects, match snapshots, assets, render jobs, provider usage, and judge evaluations.
+4. Connect private S3-compatible storage using signed URLs.
+5. Add a durable queue and idempotent job state machine.
+6. Add project create/read/update/delete and job status/cancel endpoints.
+7. Add retention/deletion workflow and usage accounting.
+
+**Acceptance**
+- API credentials exist only in server environment/secret manager.
+- A selected match snapshot can be uploaded without uploading other local matches.
+- Private assets cannot be read without an authorized signed URL.
+- Duplicate requests do not create duplicate projects or paid jobs.
+
+### Phase 3 — Per-response five-judge evaluation
+
+**Repository paths**
+- `api/src/providers/judge/`
+- `api/src/services/evaluations/`
+- `api/src/routes/`
+- `frontend-modules/video-studio.js`
+- existing debate turn UI integration
+
+**Work**
+1. Define five independent judge profiles and provider adapters.
+2. Submit the current response with motion, side, and relevant transcript context.
+3. Evaluate with the existing five criteria, 0–20 each, total 0–100.
+4. Persist each judge independently; do not expose other judges' scores before submission.
+5. Add pending/completed/failed UI states and retry-one-judge behavior.
+6. Show the five-judge response score after each completed response.
+7. Keep the existing final Team A-vs-Team B jury flow unchanged.
+
+**Acceptance**
+- Each response has five traceable judge records or explicit unavailable states.
+- Opening statements are not penalized for failing to rebut future arguments.
+- New arguments do not erase unresolved opponent arguments.
+- No score is fabricated; failed judges can be retried independently.
+- Cost estimate and quota are checked before provider calls.
+
+### Phase 4 — Voice and Avatar Library integration
+
+**Repository paths**
+- `api/src/providers/tts/`
+- `api/src/providers/avatar/`
+- `api/src/services/media/`
+- `frontend-modules/avatar-library.js`
+
+**Work**
+1. Benchmark avatar and TTS vendors for Indonesian and English.
+2. Confirm commercial usage rights, API availability, lip-sync support, clip duration, cost, and data retention.
+3. Populate the curated library with stable avatar IDs and licensed previews.
+4. Add Team A, Team B, and moderator voice profiles.
+5. Generate voice assets and timing metadata from exact stored text.
+6. Generate avatar speaking clips and listener idle/reaction clips.
+7. Cache assets using provider + model + avatar + voice + text hash + settings.
+
+**Acceptance**
+- Team identities remain stable throughout the match.
+- Team voice and avatar assignments never cross.
+- Moderator voice appears without a moderator avatar.
+- Captions and lip-sync derive from actual audio timing.
+- Unsupported language/clip combinations are blocked before paid generation.
+
+### Phase 5 — Hybrid timeline editor and cinematic renderer
+
+**Repository paths**
+- `renderer/`
+- `renderer/src/timeline/`
+- `renderer/src/scenes/`
+- `renderer/src/compositions/`
+- `renderer/src/audio/`
+- `renderer/src/captions/`
+- `api/src/jobs/`
+
+**Work**
+1. Generate an automatic scene plan from the match snapshot and response/judge events.
+2. Implement establishing, speaker, listener reaction, two-shot, argument overlay, judge reveal, transition, verdict, and closing scenes.
+3. Build Remotion compositions and FFmpeg encoding pipeline.
+4. Add per-scene overrides for camera preset, crop, timing, transition, captions, overlays, and music.
+5. Keep the generated plan and user overrides separate.
+6. Render a short preview before full export.
+7. Add progress, retry, cancellation, and resumable rendering.
+
+**Acceptance**
+- Default automatic timeline can render without manual edits.
+- Scene overrides change only the selected scene.
+- Source response text and score data remain immutable.
+- A failed segment can resume without regenerating successful unchanged assets.
+- Output meets the 1080p/30fps/16:9 master profile.
+
+### Phase 6 — Quality assurance and production rollout
+
+**Work**
+1. Test short and long debates, Indonesian and English, empty/failed judge states, and missing avatar/audio assets.
+2. Test old localStorage data and backup import/export migration.
+3. Validate subtitles, speaker assignment, lip-sync, audio mix, camera continuity, and score accuracy.
+4. Run provider cost tests and enforce per-project spending limits.
+5. Test privacy, signed URLs, deletion, quotas, and secret exposure.
+6. Deploy API and renderer separately from GitHub Pages.
+7. Enable Video Studio for a limited pilot before general availability.
+
+**Acceptance**
+- Existing debate functionality passes regression tests.
+- A complete end-to-end video can be produced from a real completed match.
+- No secret appears in browser source or network responses.
+- Render status and failure messages are understandable.
+- User can preview, download, and delete a completed project.
+
+## 3. Suggested delivery order
+
+| Order | Workstream | Dependency |
+|---:|---|---|
+| 1 | Phase 1 data contracts and Studio shell | Phase 0 |
+| 2 | Phase 2 backend/security/storage | Phase 1 contracts |
+| 3 | Phase 3 per-response judges | Phase 2 + judge provider selection |
+| 4 | Phase 4 voice/avatar | Phase 2 + vendor benchmark |
+| 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
+| 6 | Phase 6 QA/pilot | All prior phases |
+
+The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
+
+## 4. Required technical decisions before paid integrations
+
+These are intentionally not guessed in code:
+- selected avatar provider and library inventory;
+- TTS provider and voice IDs;
+- five judge provider/model assignments;
+- backend hosting and authentication;
+- PostgreSQL, queue, and object-storage accounts;
+- spending caps and asset-retention period.
+
+## 5. Definition of done
+
+The Video Production Studio is not complete when a Generate button exists. It is complete only when a user can select an existing match, configure two library avatars and three voice roles, see five independent judge evaluations after every response, preview and edit an automatically generated cinematic timeline, render a real MP4, retrieve captions/thumbnail, and do all of this without compromising existing match data or exposing provider credentials.
