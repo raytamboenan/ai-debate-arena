@@ -94,6 +94,16 @@ Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 
 Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, output profile, serta API client yang belum diaktifkan. Katalog dan preview masih berupa fixture/layout mockup: tidak ada avatar provider, TTS, AI judge per respons, backend, media storage, atau video renderer yang terhubung. Tidak ada transkrip yang diunggah. Aplikasi GitHub Pages tetap menjadi frontend statis.
 
+## Menjalankan tes Phase 1
+
+Persyaratan: Node.js 18 atau lebih baru. Dari root repository, jalankan:
+
+```bash
+node --test tests/video-studio-phase1.test.cjs
+```
+
+Tes ini memeriksa kontrak draft project, snapshot hash, scene planner, UI smoke flow, dan perilaku API client saat backend belum dikonfigurasi.
+
 ## Struktur file
 
 ```text
@@ -111,6 +121,8 @@ ai-debate-arena/
 ├── docs/
 │   ├── VIDEO_PRODUCTION_SPEC_V1.md
 │   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
+├── tests/
+│   └── video-studio-phase1.test.cjs
 └── README.md
 ```
 
