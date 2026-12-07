@@ -39,22 +39,16 @@ services:
       - "9001:9001"
     volumes:
       - ada-video-minio:/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   minio-init:
     image: minio/mc:latest
     depends_on:
       minio:
-        condition: service_healthy
+        condition: service_started
     entrypoint: ["/bin/sh", "-c"]
     volumes:
       - ./api/config/s3-cors.json:/cors.json:ro
     command: >
-      mc alias set local http://minio:9000 ada_minio_user ada_minio_password_change_me &&
+      until mc alias set local http://minio:9000 ada_minio_user ada_minio_password_change_me && mc ready local; do sleep 2; done &&
       mc mb --ignore-existing local/ada-video-private &&
       mc anonymous set none local/ada-video-private &&
       mc cors set local/ada-video-private /cors.json
