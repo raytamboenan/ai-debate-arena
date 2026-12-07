@@ -13,6 +13,7 @@ const testConfig: AppConfig = {
   logLevel: 'silent',
   trustProxy: false,
   databaseUrl: 'postgres://unused',
+  databaseSsl: false,
   redisUrl: 'redis://unused',
   jwtSecret: 'unit-test-secret-that-is-at-least-thirty-two-characters',
   jwtIssuer: 'ada-test-issuer',
@@ -52,7 +53,9 @@ function createFakeService() {
       return item.project;
     },
     async patchProject(ownerId: string, projectId: string) {
-      return this.getProject(ownerId, projectId);
+      const item = projects.get(projectId);
+      if (!item || item.ownerId !== ownerId) throw new AppError(404, 'PROJECT_NOT_FOUND', 'Video project not found.');
+      return item.project;
     },
     async deleteProject(ownerId: string, projectId: string) {
       await this.getProject(ownerId, projectId);
