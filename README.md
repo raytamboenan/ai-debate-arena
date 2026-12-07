@@ -86,7 +86,7 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
-## Video Production Studio (Phase 1 interface)
+## Video Production Studio (Phase 1–2 foundation)
 
 Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
