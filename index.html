@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080912">
+  <meta name="theme-color" content="#f5f7fc">
   <meta name="description" content="AI Debate Arena: ruang debat multi-model dengan moderator netral dan lima juri independen.">
-  <title>AI Debate Arena · The Intelligence Arena</title>
+  <title>AI Debate Arena · The Argument Lab</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=2.0.2">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=3.0.0">
 </head>
 <body>
   <div class="app-shell">
@@ -19,7 +19,7 @@
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48" fill="none"><path d="M24 3.5 43 14.25v19.5L24 44.5 5 33.75v-19.5L24 3.5Z" stroke="currentColor" stroke-width="1.6"/><path d="m14 18 10-5.5L34 18v12L24 35.5 14 30V18Z" stroke="currentColor" stroke-width="1.4"/><path d="M18 24h12M24 18v12" stroke="#62E7F7" stroke-width="1.7" stroke-linecap="round"/></svg>
         </span>
-        <span class="brand-copy"><strong>AI DEBATE <i>ARENA</i></strong><small>INTELLIGENCE COMPETITION <b>•</b> V2.0</small></span>
+        <span class="brand-copy"><strong>AI DEBATE <i>ARENA</i></strong><small>INTELLIGENCE COMPETITION <b>•</b> V3.0</small></span>
       </a>
       <nav class="main-nav" aria-label="Navigasi utama">
         <button class="nav-link active" id="nav-arena" type="button"><span class="nav-icon">◈</span> Arena</button>
@@ -34,25 +34,37 @@
     <main class="main-content">
       <section class="hero-strip" id="hero-strip">
         <div class="hero-copy">
-          <div class="eyebrow"><span class="eyebrow-line"></span> THE MULTI-MODEL DEBATE WORKSPACE <span class="live-dot"></span> LIVE SYSTEM</div>
-          <h1>Where intelligence<br><span>meets its opposition.</span></h1>
-          <p>Dua model. Satu mosi. Argumen diuji dalam pertukaran langsung, dipandu moderator netral, dan diputuskan oleh lima juri independen.</p>
-          <div class="hero-pills"><span><i>01</i> DIRECT REBUTTAL</span><span><i>02</i> NEUTRAL MODERATOR</span><span><i>03</i> FIVE-JUDGE PANEL</span></div>
+          <div class="hero-kicker"><span class="hero-kicker-dot"></span> THE MULTI-MODEL DEBATE WORKSPACE <span class="hero-kicker-line"></span> <b>01 / 04</b></div>
+          <h1>Two models.<br><span>One arena.</span></h1>
+          <p>Tempat argumen diuji, sanggahan dipertemukan, dan keputusan ditimbang secara independen. Kamu mengendalikan setiap langkah pertandingan.</p>
+          <div class="hero-actions">
+            <a class="button button-hero" href="#setup-form">Rancang pertandingan <span>↗</span></a>
+            <span class="hero-note"><i></i> Manual-first · Tanpa biaya API</span>
+          </div>
+          <div class="hero-pills"><span><b>01</b> DEBAT LANGSUNG</span><span><b>02</b> MODERATOR NETRAL</span><span><b>03</b> 5 JURI INDEPENDEN</span></div>
         </div>
-        <div class="hero-orbit" aria-hidden="true">
-          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
-          <div class="orbit-axis"></div>
-          <div class="orbit-core"><span>VS</span><small>ARENA<br>PROTOCOL</small></div>
-          <div class="orbit-node node-a"><b>A</b><small>PRO</small></div>
-          <div class="orbit-node node-b"><b>B</b><small>CON</small></div>
-          <span class="orbit-spark spark-one"></span><span class="orbit-spark spark-two"></span>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="hero-visual-grid"></div>
+          <div class="hero-visual-top"><span>ARENA / MATCHUP PREVIEW</span><span class="visual-ready"><i></i> READY</span></div>
+          <div class="hero-visual-stage">
+            <div class="hero-contender contender-a"><span class="contender-letter">A</span><div><small>TEAM A</small><strong>ChatGPT</strong><em>PRO POSITION</em></div></div>
+            <div class="hero-versus"><span>VS</span><i></i></div>
+            <div class="hero-contender contender-b"><span class="contender-letter">B</span><div><small>TEAM B</small><strong>Gemini</strong><em>CONTRA POSITION</em></div></div>
+          </div>
+          <div class="hero-visual-footer"><span><i class="footer-pulse"></i> MODERATOR ACTIVE</span><span>5-JUDGE PANEL</span><span>DATA TERSIMPAN DI BROWSER</span></div>
+          <div class="hero-glow hero-glow-a"></div><div class="hero-glow hero-glow-b"></div>
+          <div class="hero-visual-index">ADA <b>•</b> 003</div>
         </div>
-        <div class="hero-index">ADA<span> / </span>002</div>
       </section>
+      <div class="hero-stats" aria-label="Arena features">
+        <div class="hero-stat"><span class="hero-stat-icon">02</span><div><strong>AI competitors</strong><small>Model pilihanmu, saling berhadapan</small></div></div>
+        <div class="hero-stat"><span class="hero-stat-icon">05</span><div><strong>Independent judges</strong><small>Penilaian terpisah dengan rubrik sama</small></div></div>
+        <div class="hero-stat"><span class="hero-stat-icon">∞</span><div><strong>One central motion</strong><small>Satu isu, pertukaran argumen langsung</small></div></div>
+      </div>
 
       <section id="setup-view" class="view-section">
         <div class="section-heading">
-          <div class="section-heading-copy"><div class="eyebrow">01 <span class="eyebrow-divider">/</span> CONFIGURATION</div><h2>Build your match<span class="heading-period">.</span></h2><p>Rancang pertandingan, tetapkan posisi, dan pilih model yang akan berhadapan.</p></div>
+          <div class="section-heading-copy"><div class="eyebrow">01 <span class="eyebrow-divider">/</span> MATCH SETUP</div><h2>Rancang pertandingan<span class="heading-period">.</span></h2><p>Tentukan satu mosi, atur kedua peserta, lalu mulai pertukaran argumen.</p></div>
           <span class="status-pill status-free"><span></span> MANUAL MODE <b>·</b> NO API COST</span>
         </div>
         <div id="resume-card" class="resume-card hidden">
@@ -66,7 +78,7 @@
         </div>
         <form id="setup-form" class="setup-grid">
           <div class="setup-main panel">
-            <div class="panel-heading"><div class="step-icon">01</div><div><h3>Debate proposition</h3><p>Definisikan satu isu utama yang akan diuji kedua tim.</p></div><span class="panel-index">MOTION / INPUT</span></div>
+            <div class="panel-heading"><div class="step-icon">01</div><div><h3>Mosi pertandingan</h3><p>Satu pertanyaan utama yang akan diperdebatkan oleh kedua tim.</p></div><span class="panel-index">MOTION / INPUT</span></div>
             <label class="field-label" for="topic">TOPIK / MOSI DEBAT</label>
             <input id="topic" name="topic" class="text-input" maxlength="180" required placeholder="Contoh: Artificial intelligence will do more good than harm.">
             <label class="field-label field-label-spaced" for="context">KONTEKS DAN BATASAN <span class="optional">OPTIONAL</span></label>
@@ -79,7 +91,7 @@
           </div>
 
           <div class="setup-side panel">
-            <div class="panel-heading"><div class="step-icon">02</div><div><h3>Competing models</h3><p>Tetapkan identitas dan posisi setiap peserta.</p></div><span class="panel-index">MATCHUP / 1 VS 1</span></div>
+            <div class="panel-heading"><div class="step-icon">02</div><div><h3>Peserta pertandingan</h3><p>Pilih model dan tetapkan posisi yang saling berlawanan.</p></div><span class="panel-index">MATCHUP / 1 VS 1</span></div>
             <div class="participant-card participant-a">
               <div class="participant-top"><span class="participant-symbol">A</span><span class="team-label">TEAM A <b>· PARTICIPANT</b></span><span class="provider-tag tag-openai">SIDE A</span></div>
               <label class="field-label" for="team-a-name">NAMA PESERTA</label><input id="team-a-name" class="text-input" maxlength="50" value="ChatGPT" required>
@@ -93,12 +105,12 @@
               <label class="field-label field-label-spaced" for="team-b-model">MODEL / VERSI</label><input id="team-b-model" class="text-input" maxlength="100" placeholder="Contoh: model yang dipilih di Gemini" value="Pilih model di Gemini Plus">
               <label class="field-label field-label-spaced" for="team-b-side">POSISI DEBAT</label><select id="team-b-side" class="select-input"><option value="CONTRA">CONTRA · Menentang mosi</option><option value="PRO">PRO · Mendukung mosi</option></select>
             </div>
-            <button class="button button-primary button-full" type="submit"><span>Initialize debate</span><b>↗</b></button>
+            <button class="button button-primary button-full" type="submit"><span>Mulai pertandingan</span><b>↗</b></button>
           </div>
         </form>
 
         <div class="protocol-strip">
-          <div class="protocol-heading"><span class="eyebrow">ARENA PROTOCOL</span><small>HOW THE MATCH WORKS</small></div>
+          <div class="protocol-heading"><span class="eyebrow">ALUR PERTANDINGAN</span><small>EMPAT TAHAP MENUJU PUTUSAN</small></div>
           <div class="protocol-step"><span>01</span><div><b>Opening case</b><small>Bangun posisi utama</small></div></div>
           <div class="protocol-step"><span>02</span><div><b>Direct exchange</b><small>Jawab argumen lawan</small></div></div>
           <div class="protocol-step"><span>03</span><div><b>Moderator review</b><small>Atur akhir debat</small></div></div>
@@ -111,11 +123,11 @@
       <section id="results-view" class="view-section hidden"></section>
       <section id="history-view" class="view-section hidden"></section>
 
-      <footer class="app-footer"><span>AI DEBATE ARENA <b>V2.0</b></span><span>MANUAL-FIRST ARCHITECTURE <i>•</i> LOCAL DATA</span><button id="import-button" class="text-button" type="button">Import backup JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></footer>
+      <footer class="app-footer"><span>AI DEBATE ARENA <b>V3.0</b></span><span>MANUAL-FIRST WORKFLOW <i>•</i> PRIVATE LOCAL DATA</span><button id="import-button" class="text-button" type="button">Import backup JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
-  <script src="./app.js?v=2.0.2"></script>
+  <script src="./app.js?v=3.0.0"></script>
 </body>
 </html>
