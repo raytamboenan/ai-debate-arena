@@ -1,5 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { Pool } from 'pg';
+import pg from 'pg';
+
+const { Pool } = pg;
 import { config } from './config.js';
 
 async function main() {
