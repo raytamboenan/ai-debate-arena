@@ -227,11 +227,12 @@
       '<div class="studio-output-spec"><div><span>FORMAT</span><b>MP4 · H.264</b></div><div><span>RESOLUTION</span><b>1920 × 1080</b></div><div><span>FRAME RATE</span><b>30 FPS</b></div><div><span>AUDIO</span><b>AAC · 48 kHz</b></div></div>' +
       '<label class="studio-toggle studio-caption-toggle"><input type="checkbox" data-config-setting="captions" ' + (project.config.captions.enabled ? 'checked' : '') + '><span>Burn in subtitles</span></label>' +
       '<label class="studio-field studio-music-field"><span>BACKGROUND MUSIC LEVEL <b id="studio-music-value">' + project.config.music.level + '%</b></span><input type="range" min="0" max="35" step="1" value="' + project.config.music.level + '" data-config-setting="musicLevel"></label>' +
-      '<div class="studio-cost-note"><strong>Cost estimate unavailable</strong><span>Provider and rendering services are not connected. No paid job can be started from this screen.</span></div>' +
-      '<button type="button" class="button button-primary button-full" disabled title="Available after Phase 2–5 integrations">Render final video <span>↗</span></button>' +
-      '<button type="button" class="button button-ghost button-full" disabled>Generate preview render</button>' +
+      '<div class="studio-cost-note"><strong>Backend connection</strong><span>' + (API && API.isReady() ? 'Authenticated API is configured. Sync sends only this selected match snapshot.' : API && API.isConfigured() ? 'API URL configured; identity provider is not connected.' : 'API URL and identity provider are not configured.') + '</span></div>' +
+      '<button type="button" class="button button-secondary button-full" data-studio-action="sync-project" ' + (API && API.isReady() ? '' : 'disabled') + '>' + (project.backendProjectId ? 'Sync project settings' : 'Sync selected match to backend') + '</button>' +
+      '<button type="button" class="button button-primary button-full" disabled title="Available after Phase 5 renderer integration">Render final video <span>↗</span></button>' +
+      '<button type="button" class="button button-ghost button-full" disabled title="Available after Phase 5 renderer integration">Generate preview render</button>' +
       '</section>' +
-      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Backend / renderer</span><b>Phase 2+</b></div></section>' +
+      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 5</b></div></section>' +
       '</aside></div>';
   }
   function render() {
