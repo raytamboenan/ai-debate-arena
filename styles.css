@@ -341,3 +341,5 @@ a{color:inherit}
   .complete-card{min-height:260px}.complete-card .button{width:100%}.results-hero{padding:30px 16px}.big-score{font-size:36px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+.section-heading-copy{min-width:0;position:relative;z-index:1}
