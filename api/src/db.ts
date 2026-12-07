@@ -1,7 +1,10 @@
-import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
+import pg from 'pg';
+import type { Pool as PoolType, PoolClient, QueryResult, QueryResultRow } from 'pg';
+
+const { Pool } = pg;
 import { config } from './config.js';
 
-export const pool = new Pool({
+export const pool: PoolType = new Pool({
   connectionString: config.databaseUrl,
   ssl: config.databaseSsl ? { rejectUnauthorized: true } : undefined,
   max: 12,
