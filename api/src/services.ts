@@ -242,6 +242,24 @@ export class StudioService {
       if (existing.rowCount) {
         const existingJob = existing.rows[0];
         if (!existingJob) throw new AppError(500, 'DELETE_JOB_LOOKUP_FAILED', 'Existing cleanup job could not be loaded.');
+        if (existingJob.status === 'failed' || existingJob.status === 'cancelled') {
+          await client.query(
+            "UPDATE video_projects SET status = 'deleting', updated_at = NOW() WHERE project_id = $1 AND owner_id = $2",
+            [projectId, ownerId]
+          );
+          const retried = await client.query<JobRow>(
+            `UPDATE render_jobs
+             SET status = 'queued', stage = 'queued', progress = 0, attempt_count = 0,
+                 error_code = NULL, error_message = NULL, completed_at = NULL, updated_at = NOW()
+             WHERE job_id = $1
+             RETURNING job_id, project_id, job_type, status, stage, progress, attempt_count,
+                       error_code, error_message, created_at, started_at, completed_at`,
+            [existingJob.job_id]
+          );
+          const retriedJob = retried.rows[0];
+          if (!retriedJob) throw new AppError(500, 'DELETE_JOB_RETRY_FAILED', 'Cleanup job could not be reset for retry.');
+          return retriedJob;
+        }
         return existingJob;
       }
 
@@ -263,7 +281,18 @@ export class StudioService {
 
     if (!this.queue) throw new AppError(503, 'QUEUE_UNAVAILABLE', 'Background queue is not configured.');
     const queueJobId = 'asset-cleanup-' + job.job_id;
-    const queued = await this.queue.getJob(queueJobId);
+    let queued = await this.queue.getJob(queueJobId);
+    if (queued) {
+      const queueState = await queued.getState();
+      if (queueState === 'failed' || queueState === 'completed') {
+        try {
+          await queued.remove();
+        } catch {
+          throw new AppError(409, 'JOB_ALREADY_RUNNING', 'This job started while cancellation was being requested.');
+        }
+        queued = await this.queue.getJob(queueJobId);
+      }
+    }
     if (!queued && job.status !== 'completed') {
       try {
         await this.queue.add('delete-project-assets', {
@@ -277,7 +306,7 @@ export class StudioService {
           [job.job_id, error instanceof Error ? error.message : 'Queue unavailable']
         );
         await this.pool.query(
-          "UPDATE video_projects SET status = 'draft', updated_at = NOW() WHERE project_id = $1 AND owner_id = $2",
+          "UPDATE video_projects SET status = 'needs_attention', updated_at = NOW() WHERE project_id = $1 AND owner_id = $2",
           [projectId, ownerId]
         );
         throw new AppError(503, 'QUEUE_UNAVAILABLE', 'Project deletion could not be queued. Please retry.');
@@ -364,7 +393,8 @@ export class StudioService {
       );
       throw new AppError(422, 'UPLOAD_METADATA_MISMATCH', 'Uploaded file size or content type does not match the upload request.');
     }
-    if (asset.sha256 && head.Metadata?.sha256 !== asset.sha256) {
+    const expectedChecksum = asset.sha256 ? Buffer.from(asset.sha256, 'hex').toString('base64') : null;
+    if (asset.sha256 && (head.Metadata?.sha256 !== asset.sha256 || head.ChecksumSHA256 !== expectedChecksum)) {
       await this.pool.query(
         "UPDATE media_assets SET status = 'failed', updated_at = NOW() WHERE asset_id = $1 AND owner_id = $2",
         [assetId, ownerId]
@@ -448,10 +478,11 @@ export class StudioService {
         await queued.remove().catch(() => undefined);
       }
     }
-    await this.pool.query(
+    const cancelled = await this.pool.query(
       "UPDATE render_jobs SET status = 'cancelled', stage = 'cancelled', updated_at = NOW() WHERE job_id = $1 AND owner_id = $2 AND status = 'queued'",
       [jobId, ownerId]
     );
+    if (!cancelled.rowCount) throw new AppError(409, 'JOB_STATE_CHANGED', 'The job state changed before cancellation completed.');
     await this.pool.query(
       "UPDATE video_projects SET status = 'draft', updated_at = NOW() WHERE project_id = (SELECT project_id FROM render_jobs WHERE job_id = $1) AND owner_id = $2 AND status = 'deleting'",
       [jobId, ownerId]
