@@ -75,6 +75,7 @@ Send a short-lived JWT as `Authorization: Bearer <token>`. The API verifies:
 - `iss`: exact `JWT_ISSUER`;
 - `aud`: contains exact `JWT_AUDIENCE`;
 - signature: HS256 using `JWT_SECRET`.
+- production requires `DATABASE_SSL=true`, HTTPS CORS origins, an HTTPS S3 endpoint when explicitly configured, and a non-development JWT secret.
 
 The API does not create users or issue tokens. For production, prefer a managed identity provider and a managed secret store. Do not place access tokens in localStorage. The frontend API client expects an injected `window.ADA_AUTH.getAccessToken()` function supplied by the chosen authentication integration.
 
