@@ -415,7 +415,7 @@ ${transcript}`;
       `- Tanggal: ${new Date(match.createdAt).toLocaleString('id-ID')}`,
       `- Team A: ${match.teamA.name} (${match.teamA.model || 'model tidak dicatat'}) · ${match.teamA.side}`,
       `- Team B: ${match.teamB.name} (${match.teamB.model || 'model tidak dicatat'}) · ${match.teamB.side}`,
-      `- Jumlah ronde: ${match.rounds}`,
+      `- Format debat: Dinamis · maksimal 5 giliran utama per tim${match.finalExchange ? ' + final exchange' : ''}`,
       '',
       '## Konteks tambahan',
       match.context || 'Tidak ada.',
