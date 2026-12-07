@@ -27,12 +27,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run Video Studio Phase 1 tests
-        run: node --test tests/video-studio-phase1.test.cjs
-      - name: Run Video Studio Phase 3 UI tests
-        run: node --test tests/video-studio-phase3.test.cjs
-      - name: Run Video Studio Phase 4 media UI tests
-        run: node --test tests/video-studio-phase4.test.cjs
       - name: Check frontend JavaScript syntax
         run: |
           node --check app.js
@@ -40,3 +34,9 @@ jobs:
           node --check frontend-modules/judge-evaluations.js
           node --check frontend-modules/video-studio.js
           node --check frontend-modules/avatar-library.js
+      - name: Run Video Studio Phase 1 tests
+        run: node --test tests/video-studio-phase1.test.cjs
+      - name: Run Video Studio Phase 3 UI tests
+        run: node --test tests/video-studio-phase3.test.cjs
+      - name: Run Video Studio Phase 4 media UI tests
+        run: node --test tests/video-studio-phase4.test.cjs
