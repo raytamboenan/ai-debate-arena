@@ -133,6 +133,8 @@
       sceneOverrides: {},
       previewState: 'not-generated',
       renderJobId: null,
+      backendProjectId: null,
+      backendSyncState: 'local',
       assets: []
     };
   }
