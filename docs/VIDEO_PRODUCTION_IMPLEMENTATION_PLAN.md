@@ -1,7 +1,9 @@
 # AI Debate Arena Video Production Studio — Repository Implementation Plan
 
 **Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
-**Status:** Phase 1–3 foundations implemented; Phase 4 provider-neutral media generation foundation implemented. Vendor selection, rights verification, production credentials, and renderer remain gated.
+**Status:** Phase 1–5 implementation foundations merged. Phase 6 QA is in progress; production rollout remains gated by renderer completeness, real-provider qualification, rights verification, production authentication, infrastructure, and operational controls.
+
+**Phase 6 QA log:** [Quality Assurance and Production Rollout Readiness](./PHASE6_QA_READINESS.md).
 
 ## 1. Repository strategy
 
@@ -224,7 +226,34 @@ This is the target structure, not a claim that these directories already exist. 
 - A failed segment can resume without regenerating successful unchanged assets.
 - Output meets the 1080p/30fps/16:9 master profile.
 
-### Phase 6 — Quality assurance and production rollout
+### Phase 6 — Quality assurance and production rollout (in progress)
+
+**Current QA findings**
+- Fixed the legacy localStorage migration initialization bug and added localStorage/backup regression coverage.
+- Corrected preview scene selection so the short preview includes opening, speaker, and judge reveal.
+- Corrected lip-sync metadata propagation and require verified lip-sync for final MP4 exports; preview-only unverified clips are explicitly labelled.
+- Added automated renderer tests and a Phase 6 QA readiness log.
+- Production rollout is not approved yet. Judge score-card binding, final verdict binding, listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
+
+**Work**
+1. Test short and long debates, Indonesian and English, empty/failed judge states, and missing avatar/audio assets.
+2. Test old localStorage data and backup import/export migration.
+3. Validate subtitles, speaker assignment, lip-sync, audio mix, camera continuity, and score accuracy.
+4. Run provider cost tests and enforce per-project spending limits.
+5. Test privacy, signed URLs, deletion, quotas, and secret exposure.
+6. Deploy API and renderer separately from GitHub Pages.
+7. Enable Video Studio for a limited pilot before general availability.
+
+**Acceptance**
+- Existing debate functionality passes regression tests.
+- A complete end-to-end video can be produced from a real completed match.
+- No secret appears in browser source or network responses.
+- Render status and failure messages are understandable.
+- User can preview, download, and delete a completed project.
+
+**Rollout rule**
+- Do not enable general availability until the Phase 6 QA readiness log records all release gates as passed.
+- Keep paid providers disabled until credentials, rights, pricing, and spending caps are approved.
 
 **Work**
 1. Test short and long debates, Indonesian and English, empty/failed judge states, and missing avatar/audio assets.
