@@ -185,8 +185,8 @@ test('preview endpoint requires an explicitly configured render worker', async (
       url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001/preview',
       headers: { authorization }
     });
-    assert.equal(response.statusCode, 409);
-    assert.equal(response.json().error.code, 'RENDER_ENGINE_NOT_CONFIGURED');
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error.code, 'RENDER_ENGINE_UNAVAILABLE');
   } finally {
     await app.close();
   }
