@@ -72,3 +72,9 @@ jobs:
         run: npm run build
       - name: Verify compiled migration runner is idempotent
         run: npm run migrate:prod
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose -f ../docker-compose.video-studio.yml config --quiet
+      - name: Build API container image
+        run: docker build -t ada-video-studio-api:ci .
