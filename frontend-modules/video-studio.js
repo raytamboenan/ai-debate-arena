@@ -181,7 +181,7 @@
       content = '<div class="studio-preview-judge"><span>FIVE INDEPENDENT JUDGES</span><strong>Response score</strong><div class="studio-preview-score-placeholder">' +
         (responseAverage == null ? '—' : responseAverage.toFixed(1)) + ' <small>/ 100</small></div><small>' +
         responseJudges.length + '/5 judges completed · ' +
-        (responseJudges.length === 5 ? 'Five-judge average' : 'Incomplete, no missing score fabricated') +
+        (responseJudges.length === 5 ? 'Five-judge average' : 'Provisional average from completed judges') +
         '</small></div>';
     } else if (isVerdict) {
       const scoreA = getFinalScore(match, 'A');

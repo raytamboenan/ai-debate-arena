@@ -207,7 +207,7 @@ export class ResponseEvaluationService {
               [ownerId, idempotencyKey, matchId, turnId, responseHash, RUBRIC_VERSION, judgeSetHash, mode]
             );
             const existing = conflict.rows[0];
-            if (!existing || existing.response_hash.trim() !== responseHash || existing.mode !== mode) {
+            if (!existing || existing.response_hash.trim() !== responseHash || existing.judge_set_hash.trim() !== judgeSetHash || existing.mode !== mode) {
               throw new AppError(409, 'EVALUATION_BATCH_CONFLICT', 'A matching evaluation batch is already being created.');
             }
             batchId = existing.batch_id;
@@ -306,7 +306,7 @@ export class ResponseEvaluationService {
     }
 
     const profile = this.profiles.find((item) => item.judgeId === judgeId && item.modelVersion === evaluation.model_version);
-    if (!profile) throw new AppError(409, 'JUDGE_PROFILE_CHANGED', 'The original judge model profile is no longer configured. Create a new evaluation batch after reviewing the model configuration.');
+    if (!profile || profile.provider !== 'openai-compatible') throw new AppError(409, 'JUDGE_PROFILE_CHANGED', 'The original judge provider or model version is no longer available. Review the provider configuration before retrying.');
 
     const nextBatchCost = Number(batch.estimated_cost_usd) + profile.estimatedCostUsd;
     if (this.limits.maxBatchCostUsd <= 0 || nextBatchCost > this.limits.maxBatchCostUsd) {

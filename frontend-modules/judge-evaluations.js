@@ -124,7 +124,7 @@
     const fields = RUBRIC.map(function (item) {
       return '<label><span>' + escapeHTML(item.label) + '</span><input type="number" min="0" max="20" step="1" inputmode="numeric" data-manual-score="' + item.key + '" placeholder="0–20"></label>';
     }).join('');
-    return '<details class="response-manual-entry"><summary>Input manual / import skor juri</summary>' +
+    return '<details class="response-manual-entry"><summary>Input manual skor juri</summary>' +
       '<div class="response-manual-note">Setiap kriteria bernilai 0–20. Entri manual ditandai jelas dan tidak pernah dilabeli sebagai hasil AI.</div>' +
       '<label class="response-manual-select"><span>Juri</span><select data-manual-judge>' + options + '</select></label>' +
       '<div class="response-manual-scores">' + fields + '</div>' +

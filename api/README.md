@@ -131,6 +131,7 @@ Automated calls use a configurable OpenAI-compatible Chat Completions adapter. C
 
 - \`JUDGE_1_PROVIDER=openai-compatible\` through \`JUDGE_5_PROVIDER\`
 - A model ID, model version, HTTPS endpoint, server-side API key, and estimated cost in USD for each judge
+- Change MODEL_VERSION whenever the provider, endpoint, model ID, or model snapshot changes; the judge-set cache key includes this version.
 - \`JUDGE_MAX_BATCH_COST_USD\`: maximum estimate for one five-judge batch
 - \`JUDGE_DAILY_BUDGET_USD\`: maximum estimated/recorded judge spend per user per day
 - \`JUDGE_TIMEOUT_MS\`: provider request timeout
