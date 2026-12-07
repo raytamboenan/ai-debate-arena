@@ -7,6 +7,7 @@ on:
       - docs/video-production-studio-v1-spec
       - feature/video-production-studio-phase-1
       - feature/video-production-studio-phase-2
+      - feature/video-production-studio-phase-3
   pull_request:
     branches:
       - main
@@ -27,3 +28,11 @@ jobs:
           node-version: 20
       - name: Run Video Studio Phase 1 tests
         run: node --test tests/video-studio-phase1.test.cjs
+      - name: Run Video Studio Phase 3 UI tests
+        run: node --test tests/video-studio-phase3.test.cjs
+      - name: Check frontend JavaScript syntax
+        run: |
+          node --check app.js
+          node --check frontend-modules/api-client.js
+          node --check frontend-modules/judge-evaluations.js
+          node --check frontend-modules/video-studio.js

@@ -13,7 +13,11 @@ export type CleanupJobPayload = {
   renderJobId: string;
 };
 
-export const videoQueue = new Queue<CleanupJobPayload>('ada-video-studio', {
+export type JudgeEvaluationBatchJobPayload = { batchId: string; ownerId: string };
+export type JudgeEvaluationRetryJobPayload = { batchId: string; ownerId: string; judgeId: string };
+export type VideoQueueJobPayload = CleanupJobPayload | JudgeEvaluationBatchJobPayload | JudgeEvaluationRetryJobPayload;
+
+export const videoQueue = new Queue<VideoQueueJobPayload>('ada-video-studio', {
   connection: redis,
   defaultJobOptions: {
     attempts: 5,

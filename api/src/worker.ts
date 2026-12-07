@@ -2,9 +2,17 @@ import { Worker, type Job } from 'bullmq';
 import { Redis } from 'ioredis';
 import { config } from './config.js';
 import { pool } from './db.js';
-import type { CleanupJobPayload } from './queue.js';
+import type {
+  CleanupJobPayload,
+  JudgeEvaluationBatchJobPayload,
+  JudgeEvaluationRetryJobPayload,
+  VideoQueueJobPayload
+} from './queue.js';
+import { videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
+import { ResponseEvaluationService } from './services/evaluations.js';
+import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
 
 const connection = new Redis(config.redisUrl, {
   maxRetriesPerRequest: null,
@@ -12,45 +20,76 @@ const connection = new Redis(config.redisUrl, {
 });
 const storage = new PrivateObjectStorage();
 const service = new StudioService(pool, null, connection, storage);
+const evaluationService = new ResponseEvaluationService(
+  pool,
+  null,
+  config.judgeProfiles,
+  new OpenAICompatibleJudgeProvider(config.judgeTimeoutMs),
+  { maxBatchCostUsd: config.judgeMaxBatchCostUsd, dailyBudgetUsd: config.judgeDailyBudgetUsd }
+);
 
-const worker = new Worker<CleanupJobPayload>(
+const worker = new Worker<VideoQueueJobPayload>(
   'ada-video-studio',
-  async (job: Job<CleanupJobPayload>) => {
-    if (job.name !== 'delete-project-assets') {
-      throw new Error('Unsupported Phase 2 queue job: ' + job.name);
+  async (job: Job<VideoQueueJobPayload>) => {
+    if (job.name === 'delete-project-assets') {
+      await service.processProjectCleanup(job.data as CleanupJobPayload);
+      return { deleted: true };
     }
-    await service.processProjectCleanup(job.data);
-    return { deleted: true };
+    if (job.name === 'evaluate-response-batch') {
+      const payload = job.data as JudgeEvaluationBatchJobPayload;
+      await evaluationService.processBatch(payload.batchId, payload.ownerId);
+      return { evaluated: true };
+    }
+    if (job.name === 'retry-response-judge') {
+      const payload = job.data as JudgeEvaluationRetryJobPayload;
+      await evaluationService.processRetry(payload.batchId, payload.ownerId, payload.judgeId);
+      return { retried: payload.judgeId };
+    }
+    throw new Error('Unsupported Video Studio queue job: ' + job.name);
   },
   {
     connection,
-    concurrency: 2,
+    concurrency: 4,
     lockDuration: 300000
   }
 );
 
 worker.on('completed', (job) => {
-  console.info('Video Studio maintenance job completed', { jobId: job.id, name: job.name });
+  console.info('Video Studio background job completed', { jobId: job.id, name: job.name });
 });
 
 worker.on('failed', async (job, error) => {
-  console.error('Video Studio maintenance job failed', { jobId: job?.id, error: error.message });
+  console.error('Video Studio background job failed', { jobId: job?.id, name: job?.name, error: error.message });
   if (!job) return;
   try {
-    await service.markCleanupFailure(
-      job.data.renderJobId,
-      error,
-      job.attemptsMade,
-      Number(job.opts.attempts || 1)
-    );
+    if (job.name === 'delete-project-assets') {
+      const payload = job.data as CleanupJobPayload;
+      await service.markCleanupFailure(
+        payload.renderJobId,
+        error,
+        job.attemptsMade,
+        Number(job.opts.attempts || 1)
+      );
+    } else if (job.name === 'evaluate-response-batch') {
+      const payload = job.data as JudgeEvaluationBatchJobPayload;
+      if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
+        await evaluationService.markQueueFailure(payload.batchId, null, error);
+      }
+    } else if (job.name === 'retry-response-judge') {
+      const payload = job.data as JudgeEvaluationRetryJobPayload;
+      if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
+        await evaluationService.markQueueFailure(payload.batchId, payload.judgeId, error);
+      }
+    }
   } catch (markError) {
-    console.error('Unable to persist queue failure state', markError);
+    console.error('Unable to persist background job failure state', markError);
   }
 });
 
 async function shutdown(signal: string) {
   console.info('Shutting down Video Studio worker', { signal });
   await worker.close();
+  await videoQueue.close();
   await connection.quit();
   await storage.close();
   await pool.end();

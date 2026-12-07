@@ -1,6 +1,6 @@
 # Video Production Studio API
 
-Phase 2 backend foundation for AI Debate Arena Video Production Studio.
+Phase 2 backend foundation + Phase 3 response-level judge engine for AI Debate Arena Video Production Studio.
 
 ## Included in Phase 2
 
@@ -13,11 +13,11 @@ Phase 2 backend foundation for AI Debate Arena Video Production Studio.
 - Video project create/read/update/delete lifecycle.
 - Asset upload intent, upload verification, and private download URL endpoints.
 - Render job status/cancellation contract.
-- Structured provider usage and per-response judge-evaluation tables prepared for later phases.
+- Phase 3 response-level evaluation batches, five independent judge profiles, OpenAI-compatible provider adapter, asynchronous BullMQ processing, individual failed-judge retry, manual score entry, and provider usage/cost guards.
 
 ## Deliberate Phase 2 boundaries
 
-- No TTS, avatar provider, AI judge calls, or MP4 renderer are connected.
+- The Phase 3 judge engine is provider-neutral, but automated AI calls remain disabled until all five profiles, per-judge estimates, a per-batch cap, and a daily budget are configured. No provider is selected by default.\n- No TTS, avatar provider, or MP4 renderer is connected.
 - Preview and final-render endpoints return `RENDER_ENGINE_NOT_CONFIGURED`; they do not create fake jobs or incur provider costs.
 - Provider credentials are server-side only. The browser receives short-lived signed object URLs, never storage credentials.
 - The API accepts only the explicitly selected match snapshot submitted to project creation. It never reads or uploads browser match history.
@@ -92,7 +92,7 @@ The API does not create users or issue tokens. For production, prefer a managed 
 | POST | `/api/v1/video-projects/:projectId/assets/upload-url` | Create a short-lived private upload URL |
 | POST | `/api/v1/video-projects/:projectId/assets/:assetId/complete` | Verify uploaded size, type, and optional SHA-256 |
 | GET | `/api/v1/video-projects/:projectId/assets/:assetId/download-url` | Create a short-lived private download URL |
-| GET | `/api/v1/render-jobs/:jobId` | Read owned job progress |
+| GET | `/api/v1/render-jobs/:jobId` | Read owned job progress |\n| GET | `/api/v1/judge-providers/status` | Read configured judge readiness without exposing secrets |\n| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Queue five independent evaluations; requires Idempotency-Key and the selected match snapshot |\n| GET | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Read latest evaluation batch for a response |\n| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations/manual` | Create a five-seat manual evaluation batch |\n| GET | `/api/v1/evaluation-batches/:batchId` | Read judge results and per-judge state |\n| POST | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/retry` | Retry only one failed AI judge |\n| PUT | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/manual` | Save one manual judge entry |
 | POST | `/api/v1/render-jobs/:jobId/cancel` | Cancel a queued cancellable job |
 
 Preview and render route shapes are reserved, but return HTTP 409 until the renderer is implemented in Phase 5.
@@ -117,3 +117,31 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+
+## Phase 3: response-level five-judge evaluation
+
+The API evaluates one explicitly selected completed response at a time. The request body contains only the selected match snapshot. The service derives the current response plus prior completed turns; future turns are excluded from the judge prompt.
+
+The response rubric reuses the Arena's five criteria, each scored 0–20: logic, evidence, rebuttal, depth, and clarity. The server calculates the 0–100 total. Each judge receives the same immutable response context in an isolated provider request; no judge receives another judge's score or rationale. Results are persisted independently and the batch reports queued, running, completed, partial, failed, or needs_manual.
+
+### Provider configuration
+
+Automated calls use a configurable OpenAI-compatible Chat Completions adapter. Configure all five profiles in the backend environment:
+
+- \`JUDGE_1_PROVIDER=openai-compatible\` through \`JUDGE_5_PROVIDER\`
+- A model ID, model version, HTTPS endpoint, server-side API key, and estimated cost in USD for each judge
+- Change MODEL_VERSION whenever the provider, endpoint, model ID, or model snapshot changes; the judge-set cache key includes this version.
+- \`JUDGE_MAX_BATCH_COST_USD\`: maximum estimate for one five-judge batch
+- \`JUDGE_DAILY_BUDGET_USD\`: maximum estimated/recorded judge spend per user per day
+- \`JUDGE_TIMEOUT_MS\`: provider request timeout
+
+The template intentionally sets both spending caps to zero and leaves profile examples commented out. Automated calls remain blocked until an operator supplies real provider configuration and explicit positive spending limits. The provider endpoint and API key are never returned to the browser. Actual cost remains null unless the provider integration reports a verified amount; the estimate is recorded before calls.
+
+### Manual fallback and retry
+
+The manual endpoint creates five independent manual-entry seats. Each seat accepts integer scores from 0–20 for all five criteria and a rationale. Entries are labelled \`source=manual\`, not AI-generated. Failed AI judges can be retried individually; successful judges are not rerun.
+
+### Migration and tests
+
+Run \`npm run migrate\` to apply \`002_response_judge_evaluations.sql\`. Run \`npm run typecheck\`, \`npm test\`, and \`npm run build\` before deployment. A trusted identity provider, HTTPS endpoints, provider terms review, real pricing verification, and a configured spending budget remain prerequisites for production use.
