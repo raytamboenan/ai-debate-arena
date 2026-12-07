@@ -439,12 +439,14 @@
     }
     if (target.matches('[data-config-setting="captions"]')) {
       updateProject(function (project) { project.config.captions.enabled = target.checked; });
+      render();
       return;
     }
     if (target.matches('[data-config-setting="musicLevel"]')) {
       updateProject(function (project) { project.config.music.level = Number(target.value); });
       const output = $('#studio-music-value');
       if (output) output.textContent = target.value + '%';
+      render();
     }
   }
 
