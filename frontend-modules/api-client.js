@@ -2,7 +2,7 @@
   'use strict';
 
   const config = window.ADA_CONFIG || {};
-  const meta = document.querySelector('meta[name="ada-video-api-base"]');
+  const meta = document && document.querySelector ? document.querySelector('meta[name="ada-video-api-base"]') : null;
   const apiBase = String(config.videoApiBase || (meta && meta.content) || '').replace(/\/$/, '');
 
   function hasTokenProvider() {
