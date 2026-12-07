@@ -86,6 +86,14 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
+## Video Production Studio (planned)
+
+Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
+- [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
+- [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
+
+Status saat ini: dokumentasi dan arsitektur sudah ditetapkan; integrasi avatar, TTS, AI judges per respons, backend, penyimpanan media, dan rendering video belum diimplementasikan. Aplikasi GitHub Pages tetap menjadi frontend statis. Pembuatan video akan menggunakan backend terpisah dan hanya mengunggah pertandingan yang dipilih pengguna secara eksplisit.
+
 ## Struktur file
 
 ```text
