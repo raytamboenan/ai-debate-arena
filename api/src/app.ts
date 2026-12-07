@@ -39,7 +39,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const app = Fastify({
     logger: { level: deps.config.logLevel },
     trustProxy: deps.config.trustProxy,
-    bodyLimit: 1024 * 1024,
+    bodyLimit: 5 * 1024 * 1024,
     disableRequestLogging: false
   });
 
