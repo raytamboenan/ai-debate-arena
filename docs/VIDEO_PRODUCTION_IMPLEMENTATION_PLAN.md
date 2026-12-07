@@ -98,7 +98,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Studio works in a disconnected/demo state without claiming a render was created.
 - No existing debate screen or result calculation is rewritten.
 
-### Phase 2 — Backend foundation and secure project lifecycle
+### Phase 2 — Backend foundation and secure project lifecycle (foundation implemented)
 
 **Repository paths**
 - `api/`
@@ -107,6 +107,22 @@ This is the target structure, not a claim that these directories already exist. 
 - `api/src/routes/`
 - `api/src/jobs/`
 - `api/src/providers/storage/`
+
+**Implemented foundation in `api/`**
+- Node.js 22 + TypeScript + Fastify API and separate BullMQ worker entry point.
+- JWT bearer-token verification with issuer, audience, and subject validation. Token issuance/identity-provider selection remains an integration gate.
+- PostgreSQL migration for users, projects, immutable match snapshots, media assets, render jobs, provider usage, and per-turn judge-evaluation records.
+- Redis/BullMQ queue with retries/backoff and idempotent project-asset cleanup.
+- Private S3-compatible storage with short-lived signed upload/download URLs and upload verification.
+- Project create/read/update/delete routes, ownership checks, validation, CORS allowlist, rate limits, health endpoints, and render-job status/cancel routes.
+- Local Docker Compose stack for PostgreSQL, Redis, MinIO, API, migration runner, and worker; CI typecheck/test/build workflow.
+- Phase 1 frontend can explicitly sync only the selected match snapshot when an API URL and trusted `window.ADA_AUTH.getAccessToken()` provider are configured.
+
+**Work deferred to deployment/provider gates**
+1. Connect a production identity provider and configure issuer, audience, JWT verification key/secret, and frontend token adapter.
+2. Deploy PostgreSQL, Redis, and private object storage with TLS, backups, monitoring, quotas, and retention policies.
+3. Connect the production frontend origin to the API CORS allowlist.
+4. Add operational dashboards and automated retention scheduling.
 
 **Work**
 1. Create Node.js LTS + TypeScript API service.
