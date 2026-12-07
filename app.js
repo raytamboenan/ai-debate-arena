@@ -15,16 +15,58 @@
   const MAX_TURNS = 10;
 
   const $ = (id) => document.getElementById(id);
-  const views = ['setup', 'debate', 'judging', 'results', 'history'];
+  const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
+  const views = ['setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
   let data = loadData();
   let activeView = 'setup';
   let activeJudgeIndex = 0;
   let toastTimer = null;
+  let migrationNeeded = false;
+
+  function migrateMatch(match) {
+    if (!match || typeof match !== 'object') return false;
+    let changed = false;
+    if (!Number.isInteger(match.schemaVersion) || match.schemaVersion < 1) {
+      match.schemaVersion = 1;
+      changed = true;
+    }
+    if (!Array.isArray(match.turns)) return changed;
+    match.turns.forEach((turn, index) => {
+      if (!turn.id) {
+        turn.id = 'turn-' + String(match.id || 'legacy') + '-' + (index + 1);
+        changed = true;
+      }
+      if (!Number.isInteger(turn.responseVersion)) {
+        turn.responseVersion = String(turn.response || '').trim() ? 1 : 0;
+        changed = true;
+      }
+      if (!turn.judgeEvaluations || typeof turn.judgeEvaluations !== 'object') {
+        turn.judgeEvaluations = { status: 'not-requested', rubricVersion: 'arena-rubric-v1', judges: [] };
+        changed = true;
+      } else {
+        if (!Array.isArray(turn.judgeEvaluations.judges)) {
+          turn.judgeEvaluations.judges = [];
+          changed = true;
+        }
+        if (!turn.judgeEvaluations.rubricVersion) {
+          turn.judgeEvaluations.rubricVersion = 'arena-rubric-v1';
+          changed = true;
+        }
+        if (!turn.judgeEvaluations.status) {
+          turn.judgeEvaluations.status = 'not-requested';
+          changed = true;
+        }
+      }
+    });
+    return changed;
+  }
 
   function loadData() {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { matches: Array.isArray(parsed.matches) ? parsed.matches : [], currentMatchId: parsed.currentMatchId || null };
+      const matches = Array.isArray(parsed.matches) ? parsed.matches : [];
+      matches.forEach((match) => { if (migrateMatch(match)) migrationNeeded = true; });
+      return { matches, currentMatchId: parsed.currentMatchId || null };
     } catch (_) {
       return { matches: [], currentMatchId: null };
     }
@@ -43,6 +85,14 @@
 
   function uid() {
     return 'match-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function createTurn(round, stage, team) {
+    return {
+      id: 'turn-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+      round, stage, team, response: '', responseVersion: 0,
+      judgeEvaluations: { status: 'not-requested', rubricVersion: 'arena-rubric-v1', judges: [] }
+    };
   }
 
   function currentMatch() {
@@ -65,13 +115,15 @@
     activeView = view;
     views.forEach((name) => $(name + '-view').classList.toggle('hidden', name !== view));
     $('hero-strip').classList.toggle('hidden', !['setup', 'history'].includes(view));
-    $('nav-arena').classList.toggle('active', view !== 'history');
+    $('nav-arena').classList.toggle('active', ['setup', 'debate', 'judging', 'results'].includes(view));
     $('nav-history').classList.toggle('active', view === 'history');
+    if ($('nav-video-studio')) $('nav-video-studio').classList.toggle('active', view === 'video-studio');
     if (view === 'setup') renderSetup();
     if (view === 'debate') renderDebate();
     if (view === 'judging') renderJudging();
     if (view === 'results') renderResults();
     if (view === 'history') renderHistory();
+    if (view === 'video-studio' && window.ADAVideoStudio) window.ADAVideoStudio.render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -110,7 +162,7 @@
       return;
     }
     const firstSpeaker = $('first-speaker').value;
-    const turns = [{ round: 1, stage: 'Opening statement', team: firstSpeaker, response: '' }];
+    const turns = [createTurn(1, 'Opening statement', firstSpeaker)];
     const judges = [
       { name: 'Judge 1', model: 'ChatGPT', scores: blankScores(), notes: '', completed: false },
       { name: 'Judge 2', model: 'Gemini', scores: blankScores(), notes: '', completed: false },
@@ -119,7 +171,7 @@
       { name: 'Judge 5', model: 'Model lain / isi sendiri', scores: blankScores(), notes: '', completed: false }
     ];
     const match = {
-      id: uid(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      id: uid(), schemaVersion: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       topic: String(formData.get('topic') || '').trim(), context: String(formData.get('context') || '').trim(),
       rounds: 'dynamic', firstSpeaker, finalExchange: false,
       teamA: { name: $('team-a-name').value.trim(), model: $('team-a-model').value.trim(), side: teamASide },
@@ -486,7 +538,7 @@ ${transcript}`;
   }
 
   function exportBackup() {
-    const backup = { app: 'AI Debate Arena', version: 2, exportedAt: new Date().toISOString(), matches: data.matches };
+    const backup = { app: 'AI Debate Arena', version: 3, exportedAt: new Date().toISOString(), matches: data.matches };
     downloadFile(`ai-debate-arena-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
     showToast('Cadangan JSON berhasil dibuat.');
   }
@@ -501,6 +553,7 @@ ${transcript}`;
         let imported = 0;
         parsed.matches.forEach((match) => {
           if (match && match.id && match.topic && Array.isArray(match.turns) && Array.isArray(match.judges) && !data.matches.some((item) => item.id === match.id)) {
+            migrateMatch(match);
             data.matches.push(match); imported++;
           }
         });
@@ -570,6 +623,8 @@ ${transcript}`;
       if (!response) { showToast('Tempel respons AI sebelum menyimpan.'); return; }
       const turn = match.turns[index];
       turn.response = response;
+      turn.responseVersion = Number(turn.responseVersion || 0) + 1;
+      turn.judgeEvaluations = { status: 'not-requested', rubricVersion: 'arena-rubric-v1', judges: [] };
       const countA = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       const nextTeam = turn.team === 'A' ? 'B' : 'A';
@@ -578,10 +633,10 @@ ${transcript}`;
         const finalAnswered = match.turns.filter(t => t.stage === 'Final exchange' && String(t.response || '').trim()).length;
         const hasPending = match.turns.some(t => !String(t.response || '').trim());
         if (!hasPending && finalAnswered < 2) {
-          match.turns.push({ round: turn.round, stage: 'Final exchange', team: nextTeam, response: '' });
+          match.turns.push(createTurn(turn.round, 'Final exchange', nextTeam));
         }
       } else if (nextTeamCount < MAX_TURNS_PER_TEAM) {
-        match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Argument exchange', team: nextTeam, response: '' });
+        match.turns.push(createTurn(Math.ceil((match.turns.length + 1) / 2), 'Argument exchange', nextTeam));
       }
       match.updatedAt = new Date().toISOString();
       persist(); renderDebate();
@@ -619,11 +674,11 @@ ${transcript}`;
         const lastAnswered = [...match.turns].reverse().find(t => String(t.response || '').trim());
         const nextTeam = lastAnswered ? (lastAnswered.team === 'A' ? 'B' : 'A') : match.firstSpeaker;
         if (pending) { pending.stage = 'Final exchange'; }
-        else { match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: nextTeam, response: '' }); }
+        else { match.turns.push(createTurn(Math.ceil((match.turns.length + 1) / 2), 'Final exchange', nextTeam)); }
         const firstFinal = match.turns.find(t => t.stage === 'Final exchange');
         const otherTeam = firstFinal.team === 'A' ? 'B' : 'A';
         if (!match.turns.some(t => t.stage === 'Final exchange' && t.team === otherTeam)) {
-          match.turns.push({ round: Math.ceil((match.turns.length + 1) / 2), stage: 'Final exchange', team: otherTeam, response: '' });
+          match.turns.push(createTurn(Math.ceil((match.turns.length + 1) / 2), 'Final exchange', otherTeam));
         }
         persist(); renderDebate(); showToast('Final exchange dimulai.');
       }
@@ -680,6 +735,7 @@ ${transcript}`;
   $('resume-match-button').addEventListener('click', resumeCurrentMatch);
   $('brand-home').addEventListener('click', (event) => { event.preventDefault(); $('nav-arena').click(); });
   $('nav-history').addEventListener('click', () => setView('history'));
+  if (VIDEO_STUDIO_ENABLED && $('nav-video-studio')) $('nav-video-studio').addEventListener('click', () => setView('video-studio'));
   $('backup-button').addEventListener('click', exportBackup);
   $('import-button').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', (event) => importBackup(event.target.files[0]));
@@ -692,7 +748,9 @@ ${transcript}`;
   window.addEventListener('beforeunload', () => { if (data.matches.length) persist(); });
 
   $('history-count').textContent = String(data.matches.length);
+  if (!VIDEO_STUDIO_ENABLED && $('nav-video-studio')) $('nav-video-studio').classList.add('hidden');
   if (!currentMatch()) data.currentMatchId = null;
+  if (migrationNeeded) persist();
   // Always open the redesigned Arena landing page first.
   // A saved match remains available through the explicit Resume card.
   setView('setup');

@@ -1,0 +1,108 @@
+(function (window, document) {
+  'use strict';
+
+  const config = window.ADA_CONFIG || {};
+  const meta = document && document.querySelector ? document.querySelector('meta[name="ada-video-api-base"]') : null;
+  const apiBase = String(config.videoApiBase || (meta && meta.content) || '').replace(/\/$/, '');
+
+  function hasTokenProvider() {
+    return Boolean(window.ADA_AUTH && typeof window.ADA_AUTH.getAccessToken === 'function');
+  }
+
+  async function request(path, options) {
+    if (!apiBase) {
+      throw new Error('Backend Video Studio belum dikonfigurasi.');
+    }
+    if (!hasTokenProvider()) {
+      throw new Error('Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
+    }
+
+    const token = await window.ADA_AUTH.getAccessToken();
+    if (!token || typeof token !== 'string') {
+      throw new Error('Sesi login tidak tersedia. Silakan login kembali.');
+    }
+
+    const settings = options || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, {
+      Authorization: 'Bearer ' + token
+    });
+    const response = await fetch(apiBase + path, Object.assign({
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: headers
+    }, settings, { headers: headers }));
+    const payload = await response.json().catch(function () { return {}; });
+    if (!response.ok) {
+      const detail = payload && payload.error && payload.error.message;
+      throw new Error(detail || 'Permintaan Video Studio gagal (' + response.status + ').');
+    }
+    return payload;
+  }
+
+  window.ADAVideoStudioAPI = Object.freeze({
+    isConfigured: function () { return Boolean(apiBase); },
+    isReady: function () { return Boolean(apiBase) && hasTokenProvider(); },
+    createProject: function (payload, idempotencyKey) {
+      return request('/api/v1/video-projects', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(payload)
+      });
+    },
+    getProject: function (projectId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId));
+    },
+    updateProject: function (projectId, patch) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId), {
+        method: 'PATCH', body: JSON.stringify(patch)
+      });
+    },
+    deleteProject: function (projectId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId), { method: 'DELETE' });
+    },
+    createUploadUrl: function (projectId, payload) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/upload-url', {
+        method: 'POST', body: JSON.stringify(payload)
+      });
+    },
+    uploadAsset: async function (projectId, file, kind, sha256) {
+      const intent = await request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/upload-url', {
+        method: 'POST',
+        body: JSON.stringify({
+          kind: kind,
+          filename: file.name,
+          contentType: file.type,
+          sizeBytes: file.size,
+          sha256: sha256
+        })
+      });
+      const uploaded = await fetch(intent.uploadUrl, {
+        method: 'PUT',
+        headers: intent.headers,
+        body: file,
+        credentials: 'omit'
+      });
+      if (!uploaded.ok) throw new Error('Upload media gagal (' + uploaded.status + ').');
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(intent.assetId) + '/complete', { method: 'POST' });
+    },
+    completeUpload: function (projectId, assetId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(assetId) + '/complete', { method: 'POST' });
+    },
+    createDownloadUrl: function (projectId, assetId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(assetId) + '/download-url');
+    },
+    getJob: function (jobId) {
+      return request('/api/v1/render-jobs/' + encodeURIComponent(jobId));
+    },
+    cancelJob: function (jobId) {
+      return request('/api/v1/render-jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
+    },
+    createPreview: function (projectId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/preview', { method: 'POST' });
+    },
+    startRender: function (projectId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/render', { method: 'POST' });
+    }
+  });
+})(window, document);

@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f5f7fc">
+  <meta name="ada-video-studio" content="enabled">
+  <meta name="ada-video-api-base" content="">
   <meta name="description" content="AI Debate Arena: ruang debat multi-model dengan moderator netral dan lima juri independen.">
   <title>AI Debate Arena · The Argument Lab</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=3.0.0">
+  <link rel="stylesheet" href="./styles.css?v=3.1.0">
+  <link rel="stylesheet" href="./frontend-modules/video-studio.css?v=1.0.0">
 </head>
 <body>
   <div class="app-shell">
@@ -24,6 +27,7 @@
       <nav class="main-nav" aria-label="Navigasi utama">
         <button class="nav-link active" id="nav-arena" type="button"><span class="nav-icon">◈</span> Arena</button>
         <button class="nav-link" id="nav-history" type="button"><span class="nav-icon">◷</span> Riwayat <span class="nav-count" id="history-count">0</span></button>
+        <button class="nav-link" id="nav-video-studio" type="button"><span class="nav-icon">▣</span> Video Studio</button>
       </nav>
       <div class="topbar-right">
         <span class="local-indicator"><i></i> LOCAL SESSION</span>
@@ -122,12 +126,17 @@
       <section id="judging-view" class="view-section hidden"></section>
       <section id="results-view" class="view-section hidden"></section>
       <section id="history-view" class="view-section hidden"></section>
+      <section id="video-studio-view" class="view-section hidden" aria-label="Video Production Studio"></section>
 
       <footer class="app-footer"><span>AI DEBATE ARENA <b>V3.0</b></span><span>MANUAL-FIRST WORKFLOW <i>•</i> PRIVATE LOCAL DATA</span><button id="import-button" class="text-button" type="button">Import backup JSON</button><input id="import-file" type="file" accept="application/json,.json" hidden></footer>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
-  <script src="./app.js?v=3.0.0"></script>
+  <script src="./frontend-modules/video-studio-schema.js?v=1.0.0"></script>
+  <script src="./frontend-modules/api-client.js?v=1.0.0"></script>
+  <script src="./frontend-modules/avatar-library.js?v=1.0.0"></script>
+  <script src="./frontend-modules/video-studio.js?v=1.0.0"></script>
+  <script src="./app.js?v=3.1.0"></script>
 </body>
 </html>

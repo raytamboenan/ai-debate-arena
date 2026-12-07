@@ -1,0 +1,84 @@
+import { z } from 'zod';
+
+const teamSchema = z.object({
+  name: z.string().trim().min(1).max(160)
+}).passthrough();
+
+const turnSchema = z.object({
+  id: z.string().min(1).max(160).optional(),
+  round: z.number().int().min(0).max(1000),
+  stage: z.string().min(1).max(160),
+  team: z.enum(['A', 'B']),
+  response: z.string().max(100000)
+}).passthrough();
+
+export const matchSnapshotSchema = z.object({
+  id: z.string().min(1).max(160),
+  topic: z.string().trim().min(1).max(2000),
+  teamA: teamSchema,
+  teamB: teamSchema,
+  turns: z.array(turnSchema).max(500),
+  judges: z.array(z.unknown()).max(20).default([]),
+  status: z.string().max(80).optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+}).passthrough();
+
+const sceneSchema = z.object({
+  sceneId: z.string().min(1).max(160),
+  kind: z.string().min(1).max(80),
+  title: z.string().max(300).default(''),
+  shotId: z.string().min(1).max(100),
+  speakerTeam: z.enum(['A', 'B']).nullable().optional(),
+  sourceTurnId: z.string().max(160).nullable().optional(),
+  startMs: z.number().int().min(0),
+  endMs: z.number().int().min(0),
+  durationMs: z.number().int().min(0),
+  transition: z.string().max(80).default('cut'),
+  availability: z.string().max(80).optional()
+}).passthrough();
+
+export const createProjectSchema = z.object({
+  schemaVersion: z.number().int().min(1).max(100),
+  matchSnapshot: matchSnapshotSchema,
+  matchSnapshotHash: z.string().max(160).optional(),
+  config: z.record(z.unknown()).default({}),
+  scenePlan: z.array(sceneSchema).max(1000).default([]),
+  sceneOverrides: z.record(z.unknown()).default({})
+}).strict();
+
+export const patchProjectSchema = z.object({
+  config: z.record(z.unknown()).optional(),
+  sceneOverrides: z.record(z.unknown()).optional()
+}).strict().refine((value) => Object.keys(value).length > 0, {
+  message: 'At least one project field must be provided'
+});
+
+export const uploadUrlSchema = z.object({
+  kind: z.enum(['avatar_video', 'voice_audio', 'caption_file', 'thumbnail', 'render_output', 'other']),
+  filename: z.string().trim().min(1).max(240),
+  contentType: z.enum([
+    'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4',
+    'image/png', 'image/jpeg', 'image/webp',
+    'text/vtt', 'application/x-subrip', 'application/json'
+  ]),
+  sizeBytes: z.number().int().positive(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional()
+}).strict();
+
+export const projectIdParamsSchema = z.object({
+  projectId: z.string().uuid()
+});
+
+export const assetParamsSchema = z.object({
+  projectId: z.string().uuid(),
+  assetId: z.string().uuid()
+});
+
+export const jobIdParamsSchema = z.object({
+  jobId: z.string().uuid()
+});
+
+export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+export type PatchProjectInput = z.infer<typeof patchProjectSchema>;
+export type UploadUrlInput = z.infer<typeof uploadUrlSchema>;

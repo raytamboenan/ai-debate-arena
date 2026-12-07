@@ -1,0 +1,203 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import jwt from '@fastify/jwt';
+import rateLimit from '@fastify/rate-limit';
+import { z } from 'zod';
+import type { AppConfig } from './config.js';
+import { AppError } from './errors.js';
+import {
+  createProjectSchema,
+  patchProjectSchema,
+  uploadUrlSchema,
+  projectIdParamsSchema,
+  assetParamsSchema,
+  jobIdParamsSchema
+} from './schemas.js';
+import type { StudioService } from './services.js';
+
+type AppDependencies = {
+  config: AppConfig;
+  service: StudioService;
+};
+
+function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.infer<S> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed.', result.error.flatten());
+  }
+  return result.data;
+}
+
+function ownerId(request: FastifyRequest): string {
+  const claims = request.user as { sub?: string } | undefined;
+  if (!claims?.sub) throw new AppError(401, 'UNAUTHENTICATED', 'A valid user identity is required.');
+  return claims.sub;
+}
+
+export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: { level: deps.config.logLevel },
+    trustProxy: deps.config.trustProxy,
+    bodyLimit: 5 * 1024 * 1024,
+    disableRequestLogging: false
+  });
+
+  await app.register(helmet);
+  await app.register(cors, {
+    credentials: true,
+    origin: (origin, callback) => {
+      if (!origin || deps.config.corsOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error('Origin is not allowed by CORS'), false);
+    }
+  });
+  await app.register(rateLimit, {
+    max: 120,
+    timeWindow: '1 minute',
+    keyGenerator: (request) => request.ip
+  });
+  await app.register(jwt, {
+    secret: deps.config.jwtSecret,
+    sign: {
+      iss: deps.config.jwtIssuer,
+      aud: deps.config.jwtAudience,
+      expiresIn: '15m'
+    }
+  });
+
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    try {
+      await request.jwtVerify();
+    } catch {
+      throw new AppError(401, 'UNAUTHENTICATED', 'A valid bearer token is required.');
+    }
+
+    const claims = request.user as {
+      sub?: string;
+      iss?: string;
+      aud?: string | string[];
+    };
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (
+      !claims.sub ||
+      claims.sub.length > 256 ||
+      claims.iss !== deps.config.jwtIssuer ||
+      !audiences.includes(deps.config.jwtAudience)
+    ) {
+      throw new AppError(401, 'INVALID_TOKEN_CLAIMS', 'The bearer token has invalid issuer, audience, or subject claims.');
+    }
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof AppError) {
+      reply.code(error.statusCode).send({
+        error: { code: error.code, message: error.message, details: error.details },
+        requestId: request.id
+      });
+      return;
+    }
+    request.log.error({ err: error }, 'Unhandled API error');
+    const statusCode = 'statusCode' in error && typeof error.statusCode === 'number' && error.statusCode >= 400 && error.statusCode < 500
+      ? error.statusCode
+      : 500;
+    reply.code(statusCode).send({
+      error: {
+        code: statusCode === 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
+        message: statusCode === 500 ? 'An unexpected server error occurred.' : error.message
+      },
+      requestId: request.id
+    });
+  });
+
+  app.setNotFoundHandler((request, reply) => {
+    reply.code(404).send({
+      error: { code: 'ROUTE_NOT_FOUND', message: 'API route not found.' },
+      requestId: request.id
+    });
+  });
+
+  app.get('/health/live', async () => ({ status: 'ok', service: 'ada-video-studio-api' }));
+
+  app.get('/health/ready', async (_request, reply) => {
+    const result = await deps.service.checkDependencies();
+    if (result.status !== 'ready') reply.code(503);
+    return result;
+  });
+
+  const auth = { preHandler: app.authenticate };
+
+  app.post('/api/v1/video-projects', {
+    ...auth,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    const input = parse(createProjectSchema, request.body);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+      throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header between 8 and 128 characters.');
+    }
+    const project = await deps.service.createProject(ownerId(request), input, key);
+    reply.code(201);
+    return { project };
+  });
+
+  app.get('/api/v1/video-projects/:projectId', auth, async (request) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    return { project: await deps.service.getProject(ownerId(request), params.projectId) };
+  });
+
+  app.patch('/api/v1/video-projects/:projectId', auth, async (request) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    const input = parse(patchProjectSchema, request.body);
+    return { project: await deps.service.patchProject(ownerId(request), params.projectId, input) };
+  });
+
+  app.delete('/api/v1/video-projects/:projectId', auth, async (request, reply) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    const job = await deps.service.deleteProject(ownerId(request), params.projectId);
+    reply.code(202);
+    return { deletion: job };
+  });
+
+  app.post('/api/v1/video-projects/:projectId/preview', auth, async (request) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    return deps.service.requestRender(ownerId(request), params.projectId, 'preview');
+  });
+
+  app.post('/api/v1/video-projects/:projectId/render', auth, async (request) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    return deps.service.requestRender(ownerId(request), params.projectId, 'render');
+  });
+
+  app.post('/api/v1/video-projects/:projectId/assets/upload-url', auth, async (request, reply) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    const input = parse(uploadUrlSchema, request.body);
+    reply.code(201);
+    return deps.service.createUploadUrl(ownerId(request), params.projectId, input);
+  });
+
+  app.post('/api/v1/video-projects/:projectId/assets/:assetId/complete', auth, async (request) => {
+    const params = parse(assetParamsSchema, request.params);
+    return deps.service.completeUpload(ownerId(request), params.projectId, params.assetId);
+  });
+
+  app.get('/api/v1/video-projects/:projectId/assets/:assetId/download-url', auth, async (request) => {
+    const params = parse(assetParamsSchema, request.params);
+    return deps.service.createDownloadUrl(ownerId(request), params.projectId, params.assetId);
+  });
+
+  app.get('/api/v1/render-jobs/:jobId', auth, async (request) => {
+    const params = parse(jobIdParamsSchema, request.params);
+    return { job: await deps.service.getJob(ownerId(request), params.jobId) };
+  });
+
+  app.post('/api/v1/render-jobs/:jobId/cancel', auth, async (request) => {
+    const params = parse(jobIdParamsSchema, request.params);
+    return { job: await deps.service.cancelJob(ownerId(request), params.jobId) };
+  });
+
+  await app.ready();
+  return app;
+}

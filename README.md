@@ -86,13 +86,32 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
-## Video Production Studio (planned)
+## Video Production Studio (Phase 1–2 foundation)
 
 Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
 - [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
 
-Status saat ini: dokumentasi dan arsitektur sudah ditetapkan; integrasi avatar, TTS, AI judges per respons, backend, penyimpanan media, dan rendering video belum diimplementasikan. Aplikasi GitHub Pages tetap menjadi frontend statis. Pembuatan video akan menggunakan backend terpisah dan hanya mengunggah pertandingan yang dipilih pengguna secara eksplisit.
+Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Avatar/TTS providers, AI response judges, dan MP4 renderer belum terhubung.
+
+## Menjalankan tes
+
+Phase 1 frontend smoke tests (Node.js 18+):
+
+```bash
+node --test tests/video-studio-phase1.test.cjs
+```
+
+Phase 2 API (Node.js 22+), dari folder `api/`:
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build
+```
+
+Lihat [API README](./api/README.md) untuk menjalankan PostgreSQL, Redis, MinIO, migrasi database, API, dan worker secara lokal.
 
 ## Struktur file
 
@@ -102,9 +121,26 @@ ai-debate-arena/
 ├── styles.css
 ├── app.js
 ├── logo.svg
+├── frontend-modules/
+│   ├── api-client.js
+│   ├── avatar-library.js
+│   ├── video-studio-schema.js
+│   ├── video-studio.js
+│   └── video-studio.css
+├── docs/
+│   ├── VIDEO_PRODUCTION_SPEC_V1.md
+│   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
+├── api/
+│   ├── src/
+│   ├── test/
+│   ├── package.json
+│   └── README.md
+├── docker-compose.video-studio.yml
+├── tests/
+│   └── video-studio-phase1.test.cjs
 └── README.md
 ```
 
 ## Catatan versi
 
-Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Integrasi API model, sinkronisasi cloud, audio, avatar, dan rendering video belum termasuk.
+Versi 2.0 adalah versi manual-first dengan debat dinamis, moderator, final exchange, dan lima juri. Phase 2 menambahkan fondasi API dan penyimpanan privat, tetapi integrasi model AI, TTS, avatar, dan rendering video tetap menunggu fase berikutnya.
