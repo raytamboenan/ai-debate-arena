@@ -39,3 +39,40 @@ test('renderer preflight rejects missing speaker audio/avatar and moderator narr
     assets: []
   }), /moderator narration/);
 });
+
+test('preview selects opening, a speaker segment, and judge reveal', () => {
+  const scenes = [
+    { sceneId: 'opening', kind: 'opening', title: 'Opening', shotId: 'wide', durationMs: 1000 },
+    { sceneId: 'speaker', kind: 'speaker', title: 'Speaker', shotId: 'medium', durationMs: 2000, sourceTurnId: 'turn-1', speakerTeam: 'A' as const },
+    { sceneId: 'listener', kind: 'listener', title: 'Listener', shotId: 'reaction', durationMs: 1000, sourceTurnId: 'turn-1', speakerTeam: 'B' as const },
+    { sceneId: 'judge', kind: 'judge-reveal', title: 'Judge reveal', shotId: 'judge', durationMs: 1000 },
+    { sceneId: 'closing', kind: 'closing', title: 'Closing', shotId: 'wide', durationMs: 1000 }
+  ];
+  const preview = normalizeScenes(scenes, {}, true);
+  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'judge-reveal']);
+});
+
+test('final render requires verified lip-sync while preview can disclose an unverified clip', () => {
+  const scenes = [
+    { sceneId: 'speaker-1', kind: 'speaker', durationMs: 5000, sourceTurnId: 'turn-1', speakerTeam: 'A' as const }
+  ];
+  const assets: Array<{
+    role: 'A' | 'B' | 'moderator';
+    turnId: string | null;
+    audioPath: string;
+    videoPath?: string;
+    lipSyncStatus?: 'verified' | 'unverified' | null;
+  }> = [{
+    role: 'A', turnId: 'turn-1', audioPath: '/tmp/voice.mp3',
+    videoPath: '/tmp/avatar.mp4', lipSyncStatus: 'unverified'
+  }];
+
+  assert.throws(
+    () => validateRenderInput({ preview: false, scenes, assets }),
+    /verified lip-sync/
+  );
+  assert.doesNotThrow(() => validateRenderInput({ preview: true, scenes, assets }));
+
+  assets[0]!.lipSyncStatus = 'verified';
+  assert.doesNotThrow(() => validateRenderInput({ preview: false, scenes, assets }));
+});
