@@ -88,7 +88,7 @@
       return;
     }
     const firstSpeaker = $('first-speaker').value;
-    const turns = [{ round: 1, stage: 'Opening argument', team: firstSpeaker, response: '' }];
+    const turns = [{ round: 1, stage: 'Opening statement', team: firstSpeaker, response: '' }];
     const judges = [
       { name: 'Judge 1', model: 'ChatGPT', scores: blankScores(), notes: '', completed: false },
       { name: 'Judge 2', model: 'Gemini', scores: blankScores(), notes: '', completed: false },
@@ -136,6 +136,9 @@
   function stageDescription(stage) {
     const descriptions = {
       'Opening statement': 'Bangun posisi utama tim. Paparkan definisi, tesis, dan dua hingga tiga argumen terkuat tanpa bergantung pada sanggahan lawan.',
+      'Opening argument': 'Bangun posisi utama tim. Paparkan definisi, tesis, dan dua hingga tiga argumen terkuat tanpa bergantung pada sanggahan lawan.',
+      'Argument exchange': 'Tanggapi secara langsung argumen lawan. Pilih poin paling penting, jawab dengan alasan atau bukti, lalu kembangkan posisi tim.',
+      'Final exchange': 'Berikan respons terakhir terhadap benturan paling menentukan. Jawab poin penting lawan yang masih terbuka dan timbang dampaknya terhadap mosi.',
       'First rebuttal': 'Tanggapi klaim terpenting lawan dari ronde pembuka, tunjukkan kelemahan logika atau asumsi, lalu perkuat posisi tim.',
       'Evidence & reasoning': 'Perdalam argumen dengan bukti, contoh, mekanisme sebab-akibat, dan batasan klaim. Jangan mengarang sumber atau statistik.',
       'Final rebuttal': 'Pilih titik paling menentukan dari debat sejauh ini. Jawab secara langsung dan jelaskan mengapa posisi tim tetap lebih kuat.',
@@ -152,7 +155,9 @@
     const team = teamFor(match, turn.team);
     const opponentKey = turn.team === 'A' ? 'B' : 'A';
     const previous = match.turns.slice(0, turnIndex).filter(t => String(t.response || '').trim());
-    const transcript = previous.map(t => `GILIRAN ${t.round} · TEAM ${t.team} (${sideFor(match,t.team)}):\n${t.response.trim()}`).join('\n\n' + '─'.repeat(30) + '\n\n') || 'Belum ada argumen sebelumnya.';
+    const isOpening = previous.length === 0;
+    const transcript = previous.map(t => `GILIRAN ${t.round} · TEAM ${t.team} (${sideFor(match,t.team)}):\\n${t.response.trim()}`).join('\\n\\n' + '─'.repeat(30) + '\\n\\n') || 'Belum ada argumen sebelumnya.';
+    const wordLimit = isOpening ? '250–400' : '180–350';
     return `KAMU ADALAH PESERTA DEBAT AI DEBATE ARENA 2.0.
 
 IDENTITAS
@@ -161,18 +166,18 @@ IDENTITAS
 - Mosi: ${match.topic}
 - Lawan: TEAM ${opponentKey}
 - Giliran: ${turnIndex + 1}
-- Mode: ${match.finalExchange ? 'FINAL EXCHANGE' : 'DEBAT DINAMIS'}
+- Tahap: ${isOpening ? 'OPENING STATEMENT' : match.finalExchange ? 'FINAL EXCHANGE' : 'ARGUMENT EXCHANGE'}
 
 ATURAN DEBAT
-1. Tanggapi secara langsung setidaknya satu argumen spesifik dari tim lawan. Identifikasi klaim lawan secara akurat sebelum membantah atau mengakuinya.
+1. ${isOpening ? 'Ini pernyataan pembuka. Belum ada argumen lawan yang perlu dijawab. Bangun kasus utama tim: definisikan istilah penting, nyatakan tesis, dan berikan 2–3 argumen terkuat.' : 'Tanggapi secara langsung setidaknya satu argumen spesifik dari tim lawan. Identifikasi klaim lawan secara akurat sebelum membantah atau mengakuinya.'}
 2. Kamu boleh memperkenalkan argumen baru yang relevan dengan mosi. Namun, argumen baru TIDAK menghapus argumen lawan yang belum dijawab.
 3. Jangan mengabaikan poin terkuat lawan. Jika memilih tidak menjawab poin tertentu, jangan mengklaim telah membantahnya.
 4. Uji asumsi, bukti, definisi, hubungan sebab-akibat, dan kontradiksi.
 5. Jangan mengulang argumen tanpa perkembangan, alasan, bukti, atau dampak baru.
 6. Pertahankan posisi PRO/CONTRA. Jangan mengarang angka, kutipan, penelitian, atau sumber.
 7. Bedakan fakta, asumsi, prediksi, dan opini. Bersikap tegas dan profesional.
-8. ${match.finalExchange ? 'Ini kesempatan terakhir. Jawab benturan paling menentukan dan jangan membuka argumen utama baru.' : 'Debat masih berlangsung. Kembangkan pertukaran argumen secara substantif.'}
-9. Jawab sekitar 180–350 kata. Berikan hanya respons debat siap dibacakan.
+8. ${match.finalExchange ? 'Ini kesempatan terakhir. Jawab benturan paling menentukan yang masih terbuka dan jangan menghindari argumen penting yang belum dijawab.' : isOpening ? 'Bangun kasus sendiri terlebih dahulu. Jangan mengasumsikan harus membalas argumen yang belum disampaikan.' : 'Debat masih berlangsung. Bangun respons langsung dan kembangkan pertukaran argumen secara substantif.'}
+9. Jawab sekitar ${wordLimit} kata. Berikan hanya respons debat siap dibacakan.
 
 TRANSKRIP SEBELUMNYA
 ${transcript}
@@ -181,25 +186,36 @@ Sekarang berikan respons TEAM ${turn.team}.`;
   }
 
   function buildModeratorPrompt(match) {
-    const transcript = match.turns.filter(t => String(t.response || '').trim()).map(t => `TEAM ${t.team} (${sideFor(match,t.team)}):\n${t.response}`).join('\n\n');
+    const countA = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
+    const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
+    const transcript = match.turns.filter(t => String(t.response || '').trim()).map(t => `GILIRAN ${t.round} · TEAM ${t.team} (${sideFor(match,t.team)}):\\n${t.response}`).join('\\n\\n');
     return `KAMU ADALAH MODERATOR NETRAL AI DEBATE ARENA 2.0.
 MOSI: ${match.topic}
-Evaluasi apakah debat perlu dilanjutkan. Jangan menilai pemenang.
+TEAM A: ${match.teamA.name} · respons terjawab: ${countA}
+TEAM B: ${match.teamB.name} · respons terjawab: ${countB}
 
-ATURAN:
-- Minimum 3 giliran yang dijawab oleh SETIAP tim sebelum early termination dipertimbangkan.
-- Maksimum 5 giliran per tim.
-- Deteksi pengulangan tanpa perkembangan substantif.
-- Periksa argumen penting yang belum dijawab. Jangan tutup debat sebelum lawan memperoleh kesempatan wajar menanggapinya.
-- Argumen baru boleh diperkenalkan, tetapi tidak menghapus dropped arguments.
-- Moderator harus netral dan hanya mengelola alur.
+TUGAS
+Tentukan apakah debat dilanjutkan (CONTINUE), masuk final exchange (FINAL_EXCHANGE), atau ditutup (CLOSE). Jangan menilai pemenang, memberi skor, atau memihak tim.
 
-Berikan:
+ATURAN MODERATOR
+- Setiap tim harus memiliki minimal 3 respons yang sudah dijawab sebelum FINAL_EXCHANGE atau CLOSE dapat dipilih.
+- Kedua tim harus memiliki jumlah respons yang sama sebelum FINAL_EXCHANGE atau CLOSE. Jika jumlahnya berbeda, pilih CONTINUE agar kesempatan tetap seimbang.
+- Maksimal 5 respons utama per tim. Setelah itu, pilih FINAL_EXCHANGE atau CLOSE.
+- Pilih CONTINUE jika masih ada argumen penting yang baru diajukan dan belum mendapat kesempatan wajar untuk dijawab, atau debat masih berkembang secara substantif.
+- Pilih FINAL_EXCHANGE jika kedua tim telah mendapat kesempatan seimbang dan masih ada benturan penting yang layak diberi satu respons terakhir dari masing-masing tim.
+- Pilih CLOSE hanya jika kesempatan seimbang, kedua tim sudah mendapat minimal 3 respons, tidak ada argumen inti yang masih membutuhkan kesempatan balasan yang wajar, dan pertukaran berikutnya kemungkinan hanya mengulang poin.
+- Jangan memilih CLOSE hanya karena satu tim menghindari argumen lawan. Catat argumen tersebut sebagai unanswered/dropped dan pertimbangkan apakah tim lawan sudah memperoleh kesempatan menjawabnya.
+- Argumen baru tidak menghapus argumen lama yang belum dijawab. Lacak status tiap argumen penting: ANSWERED, PARTIALLY ANSWERED, atau DROPPED.
+- Moderator hanya mengatur alur debat. Penilaian dan penentuan pemenang sepenuhnya tugas panel juri.
+
+FORMAT OUTPUT WAJIB
 STATUS: CONTINUE / FINAL_EXCHANGE / CLOSE
 ALASAN:
 ARGUMEN PENTING YANG BELUM TERJAWAB:
+ARGUMEN YANG PERLU DIBALAS PADA FINAL EXCHANGE:
 PENGULANGAN TANPA PERKEMBANGAN:
 KESEIMBANGAN KESEMPATAN:
+LANGKAH BERIKUTNYA:
 
 TRANSKRIP:
 ${transcript}`;
@@ -248,7 +264,7 @@ ${transcript}`;
         <div class="response-label"><label for="debate-response">Respons dari ${escapeHTML(currentTeam.name)}</label><span id="response-count">${currentResponse.length} karakter</span></div>
         <textarea id="debate-response" class="text-area response-input" placeholder="Paste jawaban asli dari ${escapeHTML(currentTeam.name)} di sini...">${escapeHTML(currentResponse)}</textarea>
         <div class="turn-submit-row"><small>Tempel seluruh jawaban, termasuk poin dan referensi yang diberikan AI.</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
-        <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${total})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
+        <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${progressTotal})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
       <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>
       ${!match.finalExchange && !isComplete && countA >= MIN_TURNS_PER_TEAM && countB >= MIN_TURNS_PER_TEAM ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum 3 giliran per tim tercapai.</strong><p>${canStartFinal ? 'Kesempatan kedua tim seimbang. Moderator dapat memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.' : 'Jumlah respons kedua tim belum seimbang. Selesaikan giliran yang tertunda sebelum menutup debat atau memulai final exchange.'}</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button>${canCloseEarly ? '<button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button>' : ''}${canStartFinal ? '<button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>' : ''}</div></div>` : ''}
       
@@ -448,7 +464,7 @@ ${transcript}`;
   }
 
   function exportBackup() {
-    const backup = { app: 'AI Debate Arena', version: 1, exportedAt: new Date().toISOString(), matches: data.matches };
+    const backup = { app: 'AI Debate Arena', version: 2, exportedAt: new Date().toISOString(), matches: data.matches };
     downloadFile(`ai-debate-arena-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
     showToast('Cadangan JSON berhasil dibuat.');
   }
