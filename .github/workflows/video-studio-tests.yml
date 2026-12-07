@@ -1,0 +1,28 @@
+name: Video Studio Phase 1 tests
+
+on:
+  push:
+    branches:
+      - main
+      - docs/video-production-studio-v1-spec
+      - feature/video-production-studio-phase-1
+  pull_request:
+    branches:
+      - main
+      - docs/video-production-studio-v1-spec
+
+permissions:
+  contents: read
+
+jobs:
+  phase-1-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run Video Studio Phase 1 tests
+        run: node --test tests/video-studio-phase1.test.cjs

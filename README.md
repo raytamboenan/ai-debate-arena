@@ -86,13 +86,23 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
-## Video Production Studio (planned)
+## Video Production Studio (Phase 1 interface)
 
 Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
 - [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
 
-Status saat ini: dokumentasi dan arsitektur sudah ditetapkan; integrasi avatar, TTS, AI judges per respons, backend, penyimpanan media, dan rendering video belum diimplementasikan. Aplikasi GitHub Pages tetap menjadi frontend statis. Pembuatan video akan menggunakan backend terpisah dan hanya mengunggah pertandingan yang dipilih pengguna secara eksplisit.
+Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, output profile, serta API client yang belum diaktifkan. Katalog dan preview masih berupa fixture/layout mockup: tidak ada avatar provider, TTS, AI judge per respons, backend, media storage, atau video renderer yang terhubung. Tidak ada transkrip yang diunggah. Aplikasi GitHub Pages tetap menjadi frontend statis.
+
+## Menjalankan tes Phase 1
+
+Persyaratan: Node.js 18 atau lebih baru. Dari root repository, jalankan:
+
+```bash
+node --test tests/video-studio-phase1.test.cjs
+```
+
+Tes ini memeriksa kontrak draft project, snapshot hash, scene planner, UI smoke flow, dan perilaku API client saat backend belum dikonfigurasi.
 
 ## Struktur file
 
@@ -102,6 +112,17 @@ ai-debate-arena/
 ├── styles.css
 ├── app.js
 ├── logo.svg
+├── frontend-modules/
+│   ├── api-client.js
+│   ├── avatar-library.js
+│   ├── video-studio-schema.js
+│   ├── video-studio.js
+│   └── video-studio.css
+├── docs/
+│   ├── VIDEO_PRODUCTION_SPEC_V1.md
+│   └── VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md
+├── tests/
+│   └── video-studio-phase1.test.cjs
 └── README.md
 ```
 
