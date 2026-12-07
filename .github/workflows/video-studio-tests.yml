@@ -9,6 +9,7 @@ on:
       - feature/video-production-studio-phase-2
       - feature/video-production-studio-phase-3
       - feature/video-production-studio-phase-4
+      - feature/video-production-studio-phase-5
   pull_request:
     branches:
       - main

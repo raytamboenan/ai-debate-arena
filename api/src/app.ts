@@ -26,12 +26,14 @@ import {
 import type { StudioService } from './services.js';
 import type { ResponseEvaluationService } from './services/evaluations.js';
 import type { MediaGenerationService } from './services/media-generation.js';
+import type { VideoRenderService } from './services/rendering.js';
 
 type AppDependencies = {
   config: AppConfig;
   service: StudioService;
   evaluationService?: ResponseEvaluationService;
   mediaService?: MediaGenerationService;
+  renderService?: VideoRenderService;
 };
 
 function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.infer<S> {
@@ -176,12 +178,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
 
   app.post('/api/v1/video-projects/:projectId/preview', auth, async (request) => {
     const params = parse(projectIdParamsSchema, request.params);
-    return deps.service.requestRender(ownerId(request), params.projectId, 'preview');
+    if (!deps.renderService) throw new AppError(503, 'RENDER_ENGINE_UNAVAILABLE', 'The rendering worker is not configured.');
+    return deps.renderService.requestRender(ownerId(request), params.projectId, 'preview');
   });
 
   app.post('/api/v1/video-projects/:projectId/render', auth, async (request) => {
     const params = parse(projectIdParamsSchema, request.params);
-    return deps.service.requestRender(ownerId(request), params.projectId, 'render');
+    if (!deps.renderService) throw new AppError(503, 'RENDER_ENGINE_UNAVAILABLE', 'The rendering worker is not configured.');
+    return deps.renderService.requestRender(ownerId(request), params.projectId, 'render');
   });
 
   app.post('/api/v1/video-projects/:projectId/assets/upload-url', auth, async (request, reply) => {

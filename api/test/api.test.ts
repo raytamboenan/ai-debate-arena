@@ -83,7 +83,7 @@ function createFakeService() {
       return { assetId: 'c0a80101-0000-4000-8000-000000000003', downloadUrl: 'https://storage.invalid/read', expiresIn: 300 };
     },
     async requestRender() {
-      throw new AppError(409, 'RENDER_ENGINE_NOT_CONFIGURED', 'The render engine is not part of Phase 2.');
+      throw new AppError(409, 'RENDER_ENGINE_UNAVAILABLE', 'The render engine is not part of Phase 2.');
     },
     async getJob() {
       return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'queued' };
@@ -177,7 +177,7 @@ test('project ownership is enforced by the service boundary', async () => {
   }
 });
 
-test('preview endpoint does not create a pretend render job before renderer integration', async () => {
+test('preview endpoint requires an explicitly configured render worker', async () => {
   const { app, authorization } = await makeApp();
   try {
     const response = await app.inject({
@@ -185,8 +185,8 @@ test('preview endpoint does not create a pretend render job before renderer inte
       url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001/preview',
       headers: { authorization }
     });
-    assert.equal(response.statusCode, 409);
-    assert.equal(response.json().error.code, 'RENDER_ENGINE_NOT_CONFIGURED');
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error.code, 'RENDER_ENGINE_UNAVAILABLE');
   } finally {
     await app.close();
   }

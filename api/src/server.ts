@@ -7,6 +7,7 @@ import { ResponseEvaluationService } from './services/evaluations.js';
 import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
 import { HttpJsonTTSProvider, HttpJsonAvatarProvider } from './providers/media/http-json.js';
 import { MediaGenerationService } from './services/media-generation.js';
+import { VideoRenderService } from './services/rendering.js';
 import { buildApp } from './app.js';
 
 async function main() {
@@ -26,7 +27,8 @@ async function main() {
     config.mediaTts ? new HttpJsonTTSProvider(config.mediaTts, config.mediaTimeoutMs) : null,
     config.mediaAvatar ? new HttpJsonAvatarProvider(config.mediaAvatar, config.mediaTimeoutMs) : null
   );
-  const app = await buildApp({ config, service, evaluationService, mediaService });
+  const renderService = new VideoRenderService(pool, videoQueue, storage);
+  const app = await buildApp({ config, service, evaluationService, mediaService, renderService });
 
   app.addHook('onClose', async () => {
     await videoQueue.close();

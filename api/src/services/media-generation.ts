@@ -509,7 +509,8 @@ export class MediaGenerationService {
       audioAssetId = await this.insertAsset(ownerId, request.project_id, 'voice_audio', 'voice-' + request.voice_id + '.' + audioExtension, audioContentType, audio, {
         audioCacheKey: request.audio_cache_key.trim(), sourceTextHash: request.source_text_hash.trim(),
         provider: this.ttsConfig.provider, model: this.ttsConfig.model, modelVersion: this.ttsConfig.modelVersion,
-        voiceId: voice.id, locale: voice.locale, durationMs, alignment
+        voiceId: voice.id, locale: voice.locale, durationMs, alignment,
+        role: request.role, turnId: request.turn_id, moderatorScript: request.moderator_script
       });
       await this.updateUsage(jobId, 'tts_synthesis', ttsActualCost, ttsRequestId);
     }
@@ -535,7 +536,8 @@ export class MediaGenerationService {
           sourceTextHash: request.source_text_hash.trim(), provider: this.avatarConfig.provider,
           model: this.avatarConfig.model, modelVersion: this.avatarConfig.modelVersion,
           avatarId: avatar.id, voiceId: voice.id, locale: voice.locale,
-          durationMs: avatarResult.durationMs, lipSyncStatus: avatarResult.lipSyncStatus
+          durationMs: avatarResult.durationMs, lipSyncStatus: avatarResult.lipSyncStatus,
+          role: request.role, turnId: request.turn_id, moderatorScript: request.moderator_script
         });
         lipSyncStatus = avatarResult.lipSyncStatus;
         await this.updateUsage(jobId, 'avatar_speech_clip', avatarResult.actualCostUsd, avatarResult.requestId);
