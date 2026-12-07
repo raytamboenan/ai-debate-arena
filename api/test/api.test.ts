@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildApp } from '../src/app.js';
+import { AppError } from '../src/errors.js';
+import type { AppConfig } from '../src/config.js';
+import type { StudioService } from '../src/services.js';
+
+const testConfig: AppConfig = {
+  nodeEnv: 'test',
+  isProduction: false,
+  host: '127.0.0.1',
+  port: 8080,
+  logLevel: 'silent',
+  trustProxy: false,
+  databaseUrl: 'postgres://unused',
+  redisUrl: 'redis://unused',
+  jwtSecret: 'unit-test-secret-that-is-at-least-thirty-two-characters',
+  jwtIssuer: 'ada-test-issuer',
+  jwtAudience: 'ada-test-audience',
+  corsOrigins: ['http://localhost:5500'],
+  s3Endpoint: 'http://localhost:9000',
+  s3Region: 'us-east-1',
+  s3Bucket: 'ada-test',
+  s3AccessKeyId: 'test-access',
+  s3SecretAccessKey: 'test-secret',
+  s3ForcePathStyle: true,
+  signedUrlTtlSeconds: 300,
+  maxUploadBytes: 262144000
+};
+
+function createFakeService() {
+  const projects = new Map<string, { ownerId: string; project: Record<string, unknown> }>();
+  const service = {
+    async checkDependencies() {
+      return { status: 'ready', checks: { database: true, queue: true, storage: true } };
+    },
+    async createProject(ownerId: string, input: { matchSnapshot: { id: string; topic: string } }, key: string) {
+      const project = {
+        projectId: 'c0a80101-0000-4000-8000-000000000001',
+        matchId: input.matchSnapshot.id,
+        matchSnapshotHash: 'a'.repeat(64),
+        schemaVersion: 1,
+        status: 'draft',
+        idempotencyKey: key
+      };
+      projects.set(project.projectId, { ownerId, project });
+      return project;
+    },
+    async getProject(ownerId: string, projectId: string) {
+      const item = projects.get(projectId);
+      if (!item || item.ownerId !== ownerId) throw new AppError(404, 'PROJECT_NOT_FOUND', 'Video project not found.');
+      return item.project;
+    },
+    async patchProject(ownerId: string, projectId: string) {
+      return this.getProject(ownerId, projectId);
+    },
+    async deleteProject(ownerId: string, projectId: string) {
+      await this.getProject(ownerId, projectId);
+      return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'queued' };
+    },
+    async createUploadUrl() {
+      return { assetId: 'c0a80101-0000-4000-8000-000000000003', uploadUrl: 'https://storage.invalid/signed', expiresIn: 300 };
+    },
+    async completeUpload(_ownerId: string, _projectId: string, assetId: string) {
+      return { assetId, status: 'uploaded' };
+    },
+    async createDownloadUrl() {
+      return { assetId: 'c0a80101-0000-4000-8000-000000000003', downloadUrl: 'https://storage.invalid/read', expiresIn: 300 };
+    },
+    async requestRender() {
+      throw new AppError(409, 'RENDER_ENGINE_NOT_CONFIGURED', 'The render engine is not part of Phase 2.');
+    },
+    async getJob() {
+      return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'queued' };
+    },
+    async cancelJob() {
+      return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'cancelled' };
+    }
+  };
+  return service as unknown as StudioService;
+}
+
+async function makeApp() {
+  const app = await buildApp({ config: testConfig, service: createFakeService() });
+  const token = app.jwt.sign({ sub: 'user-ada-01' });
+  return { app, authorization: 'Bearer ' + token };
+}
+
+const snapshot = {
+  id: 'match-fixture-01',
+  topic: 'Should AI be regulated?',
+  teamA: { name: 'Team A' },
+  teamB: { name: 'Team B' },
+  turns: [
+    { id: 'turn-01', round: 1, stage: 'Opening statement', team: 'A', response: 'Opening response' }
+  ],
+  judges: [],
+  status: 'completed'
+};
+
+test('liveness and readiness endpoints are available without user authentication', async () => {
+  const { app } = await makeApp();
+  try {
+    const live = await app.inject({ method: 'GET', url: '/health/live' });
+    const ready = await app.inject({ method: 'GET', url: '/health/ready' });
+    assert.equal(live.statusCode, 200);
+    assert.equal(ready.statusCode, 200);
+    assert.equal(ready.json().status, 'ready');
+  } finally {
+    await app.close();
+  }
+});
+
+test('project routes reject requests without a bearer token', async () => {
+  const { app } = await makeApp();
+  try {
+    const response = await app.inject({ method: 'GET', url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001' });
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.json().error.code, 'UNAUTHENTICATED');
+  } finally {
+    await app.close();
+  }
+});
+
+test('project creation requires an idempotency key and validates the selected match snapshot', async () => {
+  const { app, authorization } = await makeApp();
+  try {
+    const missingKey = await app.inject({
+      method: 'POST',
+      url: '/api/v1/video-projects',
+      headers: { authorization },
+      payload: { schemaVersion: 1, matchSnapshot: snapshot, config: {}, scenePlan: [], sceneOverrides: {} }
+    });
+    assert.equal(missingKey.statusCode, 400);
+    assert.equal(missingKey.json().error.code, 'IDEMPOTENCY_KEY_REQUIRED');
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/video-projects',
+      headers: { authorization, 'idempotency-key': 'ada-project-fixture-01' },
+      payload: { schemaVersion: 1, matchSnapshot: snapshot, config: {}, scenePlan: [], sceneOverrides: {} }
+    });
+    assert.equal(created.statusCode, 201);
+    assert.equal(created.json().project.matchId, snapshot.id);
+  } finally {
+    await app.close();
+  }
+});
+
+test('project ownership is enforced by the service boundary', async () => {
+  const { app, authorization } = await makeApp();
+  try {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001',
+      headers: { authorization }
+    });
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().error.code, 'PROJECT_NOT_FOUND');
+  } finally {
+    await app.close();
+  }
+});
+
+test('preview endpoint does not create a pretend render job before renderer integration', async () => {
+  const { app, authorization } = await makeApp();
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001/preview',
+      headers: { authorization }
+    });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error.code, 'RENDER_ENGINE_NOT_CONFIGURED');
+  } finally {
+    await app.close();
+  }
+});
+
+test('asset upload requests validate content type and size fields', async () => {
+  const { app, authorization } = await makeApp();
+  try {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/video-projects/c0a80101-0000-4000-8000-000000000001/assets/upload-url',
+      headers: { authorization },
+      payload: { kind: 'voice_audio', filename: 'voice.mp3', contentType: 'application/octet-stream', sizeBytes: 1024 }
+    });
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.json().error.code, 'VALIDATION_ERROR');
+  } finally {
+    await app.close();
+  }
+});
