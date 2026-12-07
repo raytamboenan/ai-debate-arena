@@ -1,29 +1,54 @@
-(function (window) {
+(function (window, document) {
   'use strict';
 
   const config = window.ADA_CONFIG || {};
-  const apiBase = String(config.videoApiBase || '').replace(/\/$/, '');
+  const meta = document.querySelector('meta[name="ada-video-api-base"]');
+  const apiBase = String(config.videoApiBase || (meta && meta.content) || '').replace(/\/$/, '');
+
+  function hasTokenProvider() {
+    return Boolean(window.ADA_AUTH && typeof window.ADA_AUTH.getAccessToken === 'function');
+  }
 
   async function request(path, options) {
     if (!apiBase) {
-      throw new Error('Backend Video Studio belum dikonfigurasi. Mode Phase 1 hanya menyimpan draft lokal.');
+      throw new Error('Backend Video Studio belum dikonfigurasi.');
     }
+    if (!hasTokenProvider()) {
+      throw new Error('Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
+    }
+
+    const token = await window.ADA_AUTH.getAccessToken();
+    if (!token || typeof token !== 'string') {
+      throw new Error('Sesi login tidak tersedia. Silakan login kembali.');
+    }
+
+    const settings = options || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, {
+      Authorization: 'Bearer ' + token
+    });
     const response = await fetch(apiBase + path, Object.assign({
       method: 'GET',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' }
-    }, options || {}));
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: headers
+    }, settings, { headers: headers }));
     const payload = await response.json().catch(function () { return {}; });
     if (!response.ok) {
-      throw new Error(payload.message || 'Permintaan Video Studio gagal (' + response.status + ').');
+      const detail = payload && payload.error && payload.error.message;
+      throw new Error(detail || 'Permintaan Video Studio gagal (' + response.status + ').');
     }
     return payload;
   }
 
   window.ADAVideoStudioAPI = Object.freeze({
     isConfigured: function () { return Boolean(apiBase); },
-    createProject: function (payload) {
-      return request('/api/v1/video-projects', { method: 'POST', body: JSON.stringify(payload) });
+    isReady: function () { return Boolean(apiBase) && hasTokenProvider(); },
+    createProject: function (payload, idempotencyKey) {
+      return request('/api/v1/video-projects', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(payload)
+      });
     },
     getProject: function (projectId) {
       return request('/api/v1/video-projects/' + encodeURIComponent(projectId));
@@ -33,6 +58,26 @@
         method: 'PATCH', body: JSON.stringify(patch)
       });
     },
+    deleteProject: function (projectId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId), { method: 'DELETE' });
+    },
+    createUploadUrl: function (projectId, payload) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/upload-url', {
+        method: 'POST', body: JSON.stringify(payload)
+      });
+    },
+    completeUpload: function (projectId, assetId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(assetId) + '/complete', { method: 'POST' });
+    },
+    createDownloadUrl: function (projectId, assetId) {
+      return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/' + encodeURIComponent(assetId) + '/download-url');
+    },
+    getJob: function (jobId) {
+      return request('/api/v1/render-jobs/' + encodeURIComponent(jobId));
+    },
+    cancelJob: function (jobId) {
+      return request('/api/v1/render-jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST' });
+    },
     createPreview: function (projectId) {
       return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/preview', { method: 'POST' });
     },
@@ -40,4 +85,4 @@
       return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/render', { method: 'POST' });
     }
   });
-})(window);
+})(window, document);
