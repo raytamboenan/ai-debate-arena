@@ -1,0 +1,182 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { Queue } from 'bullmq';
+import type { Pool as PgPool } from 'pg';
+import type { PrivateObjectStorage } from '../storage.js';
+import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
+import { renderToMp4 } from '../renderer/render.js';
+import { normalizeScenes } from '../renderer/timeline.js';
+import type { RendererAsset, RendererScene } from '../renderer/types.js';
+
+type AssetRow = { asset_id: string; kind: string; object_key: string; content_type: string; metadata: Record<string, unknown> };
+type ProjectRow = {
+  project_id: string; owner_id: string; config: Record<string, unknown>;
+  scene_plan: RendererScene[]; scene_overrides: Record<string, Record<string, unknown>>;
+  snapshot: { topic: string; teamA: { name: string }; teamB: { name: string }; turns: Array<{ id: string; team: 'A' | 'B'; response: string }>; judges?: Array<Record<string, unknown>> };
+};
+
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+export class VideoRenderService {
+  constructor(private readonly pool: PgPool, private readonly queue: Queue<VideoQueueJobPayload>, private readonly storage: PrivateObjectStorage) {}
+
+  async requestRender(ownerId: string, projectId: string, type: 'preview' | 'render') {
+    const project = await this.loadProject(ownerId, projectId);
+    const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
+    const assets = await this.loadAssets(ownerId, projectId);
+    this.preflight(scenes, assets);
+    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config });
+    const client = await this.pool.connect();
+    let jobId: string;
+    let isNew = false;
+    try {
+      await client.query('BEGIN');
+      const existing = await client.query<{ job_id: string; status: string }>('SELECT job_id, status FROM render_jobs WHERE owner_id = $1 AND idempotency_key = $2', [ownerId, key]);
+      if (existing.rows[0]) {
+        jobId = existing.rows[0].job_id;
+        if (existing.rows[0].status === 'failed' || existing.rows[0].status === 'cancelled') {
+          await client.query("UPDATE render_jobs SET status='queued',stage='queued',progress=0,error_code=NULL,error_message=NULL,attempt_count=0,completed_at=NULL,updated_at=NOW() WHERE job_id=$1", [jobId]);
+          isNew = true;
+        }
+      } else {
+        const inserted = await client.query<{ job_id: string }>("INSERT INTO render_jobs (project_id,owner_id,job_type,status,stage,idempotency_key) VALUES ($1,$2,$3,'queued','preflight',$4) RETURNING job_id", [projectId, ownerId, type, key]);
+        jobId = inserted.rows[0]!.job_id;
+        isNew = true;
+      }
+      await client.query("UPDATE video_projects SET status='preflight',render_job_id=$2,updated_at=NOW() WHERE project_id=$1 AND owner_id=$3", [projectId, jobId, ownerId]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+    if (isNew) {
+      const queueJobId = 'video-render-' + jobId;
+      const old = await this.queue.getJob(queueJobId);
+      if (old) await old.remove().catch(() => undefined);
+      await this.queue.add('render-video', { jobId, ownerId, projectId } satisfies VideoRenderJobPayload, { jobId: queueJobId });
+    }
+    return { job: await this.getJob(ownerId, jobId) };
+  }
+
+  private async loadProject(ownerId: string, projectId: string): Promise<ProjectRow> {
+    const result = await this.pool.query<ProjectRow>(
+      "SELECT p.project_id,p.owner_id,p.config,p.scene_plan,p.scene_overrides,s.snapshot FROM video_projects p JOIN match_snapshots s ON s.project_id=p.project_id WHERE p.project_id=$1 AND p.owner_id=$2",
+      [projectId, ownerId]
+    );
+    if (!result.rows[0]) throw Object.assign(new Error('Video project not found.'), { statusCode: 404, code: 'PROJECT_NOT_FOUND' });
+    return result.rows[0];
+  }
+
+  private async loadAssets(ownerId: string, projectId: string): Promise<AssetRow[]> {
+    const result = await this.pool.query<AssetRow>(
+      "SELECT asset_id,kind,object_key,content_type,metadata FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video') ORDER BY created_at ASC",
+      [projectId, ownerId]
+    );
+    return result.rows;
+  }
+
+  private preflight(scenes: RendererScene[], rows: AssetRow[]) {
+    if (!scenes.length) throw Object.assign(new Error('Project has no scenes to render.'), { statusCode: 409, code: 'RENDER_TIMELINE_EMPTY' });
+    for (const scene of scenes) {
+      if (scene.kind === 'speaker') {
+        const turnId = scene.sourceTurnId;
+        const audio = rows.find((row) => row.kind === 'voice_audio' && row.metadata.role === scene.speakerTeam && row.metadata.turnId === turnId);
+        const video = rows.find((row) => row.kind === 'avatar_video' && row.metadata.role === scene.speakerTeam && row.metadata.turnId === turnId);
+        if (!audio || !video) throw Object.assign(new Error('Speaker scene ' + scene.sceneId + ' is missing its own voice or avatar asset.'), { statusCode: 409, code: 'RENDER_ASSET_MISSING' });
+      }
+      if (scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') {
+        const script = scene.kind as 'opening' | 'transition' | 'closing';
+        const audio = rows.find((row) => row.kind === 'voice_audio' && row.metadata.role === 'moderator' && row.metadata.moderatorScript === script);
+        if (!audio) throw Object.assign(new Error('Moderator voice-only script is missing for ' + script + '.'), { statusCode: 409, code: 'MODERATOR_AUDIO_MISSING' });
+      }
+    }
+  }
+
+  async processRender(jobId: string, ownerId: string, projectId: string) {
+    const project = await this.loadProject(ownerId, projectId);
+    const job = await this.pool.query<{ job_type: 'preview' | 'render' }>("SELECT job_type FROM render_jobs WHERE job_id=$1 AND owner_id=$2 AND project_id=$3", [jobId, ownerId, projectId]);
+    const type = job.rows[0]?.job_type;
+    if (!type) throw new Error('Render job not found.');
+    const preview = type === 'preview';
+    const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, preview);
+    const rows = await this.loadAssets(ownerId, projectId);
+    this.preflight(scenes, rows);
+    const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
+    try {
+      const audioRows = rows.filter((row) => row.kind === 'voice_audio');
+      const rendererAssets: Array<RendererAsset & { audioSourcePath: string; videoSourcePath?: string }> = [];
+      for (let index = 0; index < audioRows.length; index += 1) {
+        const audio = audioRows[index]!;
+        const metadata = audio.metadata;
+        const audioPath = path.join(temporary, audio.asset_id + path.extname(audio.content_type === 'audio/wav' ? '.wav' : '.mp3'));
+        await writeFile(audioPath, await this.storage.getObject(audio.object_key));
+        const role = metadata.role;
+        if (role !== 'A' && role !== 'B' && role !== 'moderator') continue;
+        const turnId = typeof metadata.turnId === 'string' ? metadata.turnId : null;
+        const video = rows.find((row) => row.kind === 'avatar_video' && row.metadata.role === role && row.metadata.turnId === turnId);
+        let videoPath: string | undefined;
+        if (video) {
+          videoPath = path.join(temporary, video.asset_id + '.mp4');
+          await writeFile(videoPath, await this.storage.getObject(video.object_key));
+        }
+        const alignment = Array.isArray(metadata.alignment) ? metadata.alignment as RendererAsset['alignment'] : [];
+        rendererAssets.push({
+          role, turnId,
+          moderatorScript: metadata.moderatorScript === 'opening' || metadata.moderatorScript === 'transition' || metadata.moderatorScript === 'closing' ? metadata.moderatorScript : null,
+          audioSourcePath: audioPath, videoSourcePath: videoPath,
+          audioPath: audioPath, videoPath,
+          durationMs: Number(metadata.durationMs || 0), alignment,
+          lipSyncStatus: metadata.lipSyncStatus === 'verified' ? 'verified' : 'unverified'
+        });
+      }
+      await this.pool.query("UPDATE render_jobs SET status='running',stage='composing',progress=5,started_at=COALESCE(started_at,NOW()),attempt_count=attempt_count+1,updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
+      const config = project.config as Record<string, unknown>;
+      const captions = (config.captions || {}) as { enabled?: boolean };
+      const music = (config.music || {}) as { level?: number };
+      const outputDirectory = path.join(temporary, 'output');
+      const rendered = await renderToMp4({
+        title: project.snapshot.topic,
+        teamA: project.snapshot.teamA.name,
+        teamB: project.snapshot.teamB.name,
+        scenes, assets: rendererAssets,
+        captionsEnabled: captions.enabled !== false,
+        musicLevel: Number(music.level || 0),
+        preview, finalWinner: null, outputDirectory
+      }, async (progress) => {
+        await this.pool.query("UPDATE render_jobs SET stage='rendering',progress=$2,updated_at=NOW() WHERE job_id=$1", [jobId, Math.min(99, progress)]);
+      });
+      const outputs = [
+        { path: rendered.mp4Path, kind: 'render_output', name: preview ? 'preview.mp4' : 'final.mp4', type: 'video/mp4' },
+        { path: rendered.srtPath, kind: 'caption_file', name: 'captions.srt', type: 'application/x-subrip' },
+        { path: rendered.thumbnailPath, kind: 'thumbnail', name: 'thumbnail.png', type: 'image/png' }
+      ] as const;
+      const resultAssets: Record<string, string> = {};
+      for (const output of outputs) {
+        const body = await readFile(output.path);
+        const assetId = randomUUID();
+        const key = createHash('sha256').update(ownerId).digest('hex').slice(0, 24) + '/' + projectId + '/' + assetId + '/' + output.name;
+        await this.storage.putObject(key, body, output.type, { assetid: assetId, source: 'remotion-render' });
+        const checksum = createHash('sha256').update(body).digest('hex');
+        await this.pool.query("INSERT INTO media_assets (asset_id,project_id,owner_id,kind,status,object_key,original_filename,content_type,size_bytes,sha256,metadata) VALUES ($1,$2,$3,$4,'uploaded',$5,$6,$7,$8,$9,$10::jsonb)", [assetId, projectId, ownerId, output.kind, key, output.name, output.type, body.length, checksum, JSON.stringify({ renderJobId: jobId, preview })]);
+        resultAssets[output.kind] = assetId;
+      }
+      const result = { ...resultAssets, durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes };
+      await this.pool.query("UPDATE render_jobs SET status='completed',stage='completed',progress=100,result=$3::jsonb,completed_at=NOW(),updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId, JSON.stringify(result)]);
+      await this.pool.query("UPDATE video_projects SET status='completed',preview_state=$2,updated_at=NOW() WHERE project_id=$1 AND owner_id=$3", [projectId, preview ? 'generated' : 'rendered', ownerId]);
+      return result;
+    } finally { await rm(temporary, { recursive: true, force: true }); }
+  }
+
+  async markFailure(jobId: string, error: Error) {
+    await this.pool.query("UPDATE render_jobs SET status='failed',stage='failed',error_code='RENDER_FAILED',error_message=$2,updated_at=NOW() WHERE job_id=$1 AND job_type IN ('preview','render') AND status <> 'completed'", [jobId, error.message.slice(0, 500)]);
+    await this.pool.query("UPDATE video_projects SET status='needs_attention',updated_at=NOW() WHERE render_job_id=$1", [jobId]);
+  }
+
+  private async getJob(ownerId: string, jobId: string) {
+    const result = await this.pool.query("SELECT job_id AS \"jobId\",project_id AS \"projectId\",job_type AS type,status,stage,progress,attempt_count AS \"attemptCount\",result,created_at AS \"createdAt\",started_at AS \"startedAt\",completed_at AS \"completedAt\" FROM render_jobs WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
+    if (!result.rows[0]) throw new Error('Render job was not found after creation.');
+    return result.rows[0];
+  }
+}

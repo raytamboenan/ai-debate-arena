@@ -1,6 +1,6 @@
 # Video Production Studio API
 
-Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media-generation foundation for AI Debate Arena Video Production Studio.
+Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media-generation foundation + Phase 5 Remotion renderer for AI Debate Arena Video Production Studio.
 
 ## Included in Phase 2
 
@@ -17,8 +17,8 @@ Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media
 
 ## Deliberate Phase 2 boundaries
 
-- The Phase 3 judge engine is provider-neutral, but automated AI calls remain disabled until all five profiles, per-judge estimates, a per-batch cap, and a daily budget are configured. No provider is selected by default.\n- No TTS, avatar provider, or MP4 renderer is connected.
-- Preview and final-render endpoints return `RENDER_ENGINE_NOT_CONFIGURED`; they do not create fake jobs or incur provider costs.
+- The Phase 3 judge engine is provider-neutral, but automated AI calls remain disabled until all five profiles, per-judge estimates, a per-batch cap, and a daily budget are configured. No provider is selected by default.\n- Phase 5 adds a Remotion worker for preview/final MP4 exports. It requires real speaker audio/avatar assets and moderator voice-only scripts.
+- Preview and final-render endpoints enqueue Remotion jobs. Preflight blocks renders when required real assets are missing.
 - Provider credentials are server-side only. The browser receives short-lived signed object URLs, never storage credentials.
 - The API accepts only the explicitly selected match snapshot submitted to project creation. It never reads or uploads browser match history.
 - The database stores the selected snapshot privately. Project GET responses return a summary and editing metadata, not the full transcript.
@@ -194,3 +194,18 @@ Team A/B generation reads only the matching team's selected completed response f
 Generation is idempotent by request key and caches audio/avatar outputs using provider/model version, voice/avatar identity, source text hash, locale, and speaking rate. Cost estimates are reserved before provider calls and checked against the rolling 24-hour user budget. Actual cost remains null unless the provider returns a verified amount.
 
 The configured catalogs are operator-supplied. The application does not independently verify license terms, consent, or commercial rights. Vendor selection and benchmark evidence for Indonesian and English remain rollout tasks.
+
+
+## Phase 5: Remotion renderer
+
+The API worker renders preview and final jobs through Remotion, encoding MP4 with H.264 video and AAC audio at 1920×1080 / 30 fps. The composition supports opening, speaker, listener, judge reveal, verdict and closing scene cards. Captions and SRT cues derive from actual word-alignment metadata returned by TTS. A PNG thumbnail is generated with each render.
+
+Authenticated endpoints:
+- \`POST /api/v1/video-projects/:projectId/preview\`
+- \`POST /api/v1/video-projects/:projectId/render\`
+
+Both return a queued render job. Poll \`GET /api/v1/render-jobs/:jobId\` for progress. Completed jobs expose private asset IDs for MP4, SRT and thumbnail; obtain short-lived download URLs through the existing asset download endpoint.
+
+The render worker refuses to render speaker scenes unless matching Team A/B voice audio and avatar video exist, and refuses moderator scenes without the corresponding moderator voice-only script. Render output and captions are stored in private object storage. The browser never receives storage credentials.
+
+The current composition is the first rendering milestone. Listener idle/reaction media, advanced transition/camera animation, judge score-card data binding, music-bed mixing, cancellation/resume by segment, and full end-to-end render validation with real provider assets remain follow-up work. No media vendor is selected by default; Phase 4 budgets and commercial-rights approval remain mandatory.

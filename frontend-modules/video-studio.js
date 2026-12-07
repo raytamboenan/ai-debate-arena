@@ -416,9 +416,12 @@ function renderProject(project, match) {
       '<label class="studio-field studio-music-field"><span>BACKGROUND MUSIC LEVEL <b id="studio-music-value">' + project.config.music.level + '%</b></span><input type="range" min="0" max="35" step="1" value="' + project.config.music.level + '" data-config-setting="musicLevel"></label>' +
       '<div class="studio-cost-note"><strong>Backend connection</strong><span>' + (API && API.isReady() ? 'Authenticated API is configured. Sync sends only this selected match snapshot.' : API && API.isConfigured() ? 'API URL configured; identity provider is not connected.' : 'API URL and identity provider are not configured.') + '</span></div>' +
       '<button type="button" class="button button-secondary button-full" data-studio-action="sync-project" ' + (API && API.isReady() ? '' : 'disabled') + '>' + (project.backendProjectId ? 'Sync project settings' : 'Sync selected match to backend') + '</button>' +
-      '<button type="button" class="button button-primary button-full" disabled title="Available after Phase 5 renderer integration">Render final video <span>↗</span></button>' +
-      '<button type="button" class="button button-ghost button-full" disabled title="Available after Phase 5 renderer integration">Generate preview render</button>' +
+      '<button type="button" class="button button-primary button-full" data-studio-action="start-render" ' + (API && API.isReady() && project.backendProjectId ? '' : 'disabled') + '>Render final video <span>↗</span></button>' +
+      '<button type="button" class="button button-secondary button-full" data-studio-action="create-preview" ' + (API && API.isReady() && project.backendProjectId ? '' : 'disabled') + '>Generate preview render</button>' +
       '</section>' +
+      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">06 / RENDER JOB</span><h3>Render status</h3><p>' + (project.renderJob ? escapeHTML(project.renderJob.status) + ' · ' + Number(project.renderJob.progress || 0) + '%' : 'No render has been requested.') + '</p></div></div>' +
+      (project.renderJobId ? '<button type="button" class="button button-secondary button-full" data-studio-action="refresh-render-job">Refresh render status</button>' : '') +
+      (project.renderJob && project.renderJob.status === 'completed' && project.renderJob.result ? '<button type="button" class="button button-primary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.render_output || '') + '">Download MP4</button><button type="button" class="button button-secondary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.caption_file || '') + '">Download captions</button><button type="button" class="button button-secondary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.thumbnail || '') + '">Download thumbnail</button>' : '') + '</section>' +
       '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>' + (mediaConfiguration && mediaConfiguration.avatarConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>' + (mediaConfiguration && mediaConfiguration.ttsConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 5</b></div></section>' +
       '</aside></div>';
   }
@@ -577,6 +580,45 @@ function renderProject(project, match) {
     notify('Preview layout diperbarui. Belum ada video atau audio yang dibuat.');
   }
 
+
+  async function requestVideoRender(type) {
+    const project = getProject();
+    if (!project || !project.backendProjectId || !API || !API.isReady()) return;
+    try {
+      const result = type === 'preview' ? await API.createPreview(project.backendProjectId) : await API.startRender(project.backendProjectId);
+      updateProject(function (item) {
+        item.renderJobId = result.job.jobId;
+        item.renderJob = { jobId: result.job.jobId, status: result.job.status, progress: result.job.progress, type: type };
+      });
+      render();
+      notify(type === 'preview' ? 'Preview render masuk antrean.' : 'Final render masuk antrean.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Render tidak dapat dimulai. Periksa aset suara/avatar dan narasi moderator.');
+    }
+  }
+  async function refreshVideoRenderJob() {
+    const project = getProject();
+    if (!project || !project.renderJobId || !API) return;
+    try {
+      const result = await API.getJob(project.renderJobId);
+      updateProject(function (item) { item.renderJob = result.job; });
+      render();
+      notify('Status render: ' + result.job.status + ' · ' + result.job.progress + '%.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Status render gagal dimuat.');
+    }
+  }
+  async function downloadRenderAsset(assetId) {
+    const project = getProject();
+    if (!project || !project.backendProjectId || !assetId || !API) return;
+    try {
+      const result = await API.createDownloadUrl(project.backendProjectId, assetId);
+      window.open(result.downloadUrl, '_blank', 'noopener');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Link download gagal dibuat.');
+    }
+  }
+
   function handleClick(event) {
     const button = event.target.closest('[data-studio-action]');
     if (!button) return;
@@ -609,6 +651,10 @@ function renderProject(project, match) {
     if (action === 'estimate-media') { void estimateMediaGeneration(); return; }
     if (action === 'confirm-media') { void confirmMediaGeneration(); return; }
     if (action === 'refresh-media-job') { void refreshMediaJob(button.getAttribute('data-scene-id')); return; }
+    if (action === 'create-preview') { void requestVideoRender('preview'); return; }
+    if (action === 'start-render') { void requestVideoRender('render'); return; }
+    if (action === 'refresh-render-job') { void refreshVideoRenderJob(); return; }
+    if (action === 'download-render-asset') { void downloadRenderAsset(button.getAttribute('data-asset-id')); return; }
   }
 
   function handleChange(event) {

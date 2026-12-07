@@ -86,13 +86,13 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
 
-## Video Production Studio (Phase 1–4 foundation)
+## Video Production Studio (Phase 1–5 foundation)
 
 Spesifikasi teknis dan roadmap implementasi Video Production Studio tersedia di:
 - [Video Production Studio Technical Specification V1.0](./docs/VIDEO_PRODUCTION_SPEC_V1.md)
 - [Video Production Studio Implementation Plan](./docs/VIDEO_PRODUCTION_IMPLEMENTATION_PLAN.md)
 
-Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Phase 3 menambahkan evaluasi respons dengan lima juri independen, penyimpanan hasil, retry per juri, dan input manual. Phase 4 menambahkan adapter TTS/avatar berbasis kontrak JSON, katalog voice/avatar yang dapat dikurasi, voice preview, antrean pembuatan audio dan talking-avatar clip, timing alignment, private asset storage, cache hash, dan batas biaya. Tidak ada vendor media yang dipilih secara default; provider dan katalog harus dikonfigurasi operator. MP4 renderer tetap menjadi Phase 5.
+Phase 1 menambahkan antarmuka Studio, katalog contoh avatar dan voice profile, draft project lokal, scene planner, scene overrides, dan output profile. Phase 2 menambahkan backend Node.js/TypeScript + Fastify, JWT verification, PostgreSQL migrations, Redis/BullMQ maintenance jobs, private S3-compatible storage, signed upload/download URLs, ownership checks, dan project lifecycle API. Sinkronisasi ke backend tetap eksplisit dan hanya mengirim pertandingan yang dipilih. Phase 3 menambahkan evaluasi respons dengan lima juri independen, penyimpanan hasil, retry per juri, dan input manual. Phase 4 menambahkan adapter TTS/avatar berbasis kontrak JSON, katalog voice/avatar yang dapat dikurasi, voice preview, antrean pembuatan audio dan talking-avatar clip, timing alignment, private asset storage, cache hash, dan batas biaya. Tidak ada vendor media yang dipilih secara default; provider dan katalog harus dikonfigurasi operator. Phase 5 menambahkan Remotion renderer untuk preview/final MP4, subtitle SRT, thumbnail, antrean background, serta private output assets. Renderer menolak scene yang kehilangan audio/avatar atau narasi moderator wajib. Penyempurnaan camera grammar, idle/reaction, score-card data, music mixing, dan resumable rendering tetap menjadi pekerjaan lanjutan.
 
 ## Menjalankan tes
 

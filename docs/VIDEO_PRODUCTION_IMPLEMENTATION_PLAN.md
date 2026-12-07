@@ -189,7 +189,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Generate listener idle/reaction clips; the current worker handles active speaker clips and moderator voice scripts.
 - Run end-to-end provider tests with approved credentials and private storage.
 
-### Phase 5 — Hybrid timeline editor and cinematic renderer
+### Phase 5 — Hybrid timeline editor and cinematic renderer (Remotion renderer foundation implemented)
 
 **Repository paths**
 - `renderer/`
@@ -200,8 +200,16 @@ This is the target structure, not a claim that these directories already exist. 
 - `renderer/src/captions/`
 - `api/src/jobs/`
 
-**Work**
-1. Generate an automatic scene plan from the match snapshot and response/judge events.
+**Implemented foundation**
+- Added a Remotion composition targeting 1920×1080 at 30 fps with opening, speaker, listener, judge reveal, verdict and closing scene treatments.
+- Added deterministic timeline normalization, isolated scene overrides, provider-timestamp caption cue generation and SRT export.
+- Added render preflight checks that reject speaker scenes without matching audio/avatar assets and moderator scenes without voice-only narration.
+- Added MP4 rendering with H.264/AAC, thumbnail generation, output validation and progress callbacks.
+- Added authenticated preview/final render routes, BullMQ render jobs, private S3 output storage, job status and download-ready asset records.
+- Added render worker and Video Studio preview/final-render controls after backend sync.
+
+**Remaining work**
+1. Add listener idle/reaction asset handling and richer camera/transition grammar.
 2. Implement establishing, speaker, listener reaction, two-shot, argument overlay, judge reveal, transition, verdict, and closing scenes.
 3. Build Remotion compositions and FFmpeg encoding pipeline.
 4. Add per-scene overrides for camera preset, crop, timing, transition, captions, overlays, and music.
