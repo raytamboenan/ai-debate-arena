@@ -1,9 +1,8 @@
 import { randomUUID, createHash } from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { Queue } from 'bullmq';
 import type IORedis from 'ioredis';
 import { AppError } from './errors.js';
-import { inTransaction } from './db.js';
 import { sha256Json } from './hash.js';
 import { config } from './config.js';
 import type { CreateProjectInput, PatchProjectInput, UploadUrlInput } from './schemas.js';
@@ -87,10 +86,25 @@ function jobDto(row: JobRow) {
 export class StudioService {
   constructor(
     private readonly pool: Pool,
-    private readonly queue: Queue<CleanupJobPayload>,
+    private readonly queue: Queue<CleanupJobPayload> | null,
     private readonly redis: IORedis,
     private readonly storage: PrivateObjectStorage
   ) {}
+
+  private async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await work(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
 
   async checkDependencies() {
     const checks = {
@@ -114,7 +128,7 @@ export class StudioService {
 
   async createProject(ownerId: string, input: CreateProjectInput, idempotencyKey: string) {
     const snapshotHash = sha256Json(input.matchSnapshot);
-    const projectId = await inTransaction(async (client) => {
+    const projectId = await this.transaction(async (client) => {
       await client.query(
         'INSERT INTO app_users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
         [ownerId]
@@ -151,7 +165,9 @@ export class StudioService {
         return row.project_id;
       }
 
-      const createdId = inserted.rows[0].project_id;
+      const insertedProject = inserted.rows[0];
+      if (!insertedProject) throw new AppError(500, 'PROJECT_CREATE_FAILED', 'Project insert did not return an ID.');
+      const createdId = insertedProject.project_id;
       await client.query(
         `INSERT INTO match_snapshots (project_id, owner_id, match_id, snapshot_hash, snapshot)
          VALUES ($1, $2, $3, $4, $5::jsonb)`,
@@ -236,9 +252,12 @@ export class StudioService {
                    error_code, error_message, created_at, started_at, completed_at`,
         [projectId, ownerId, 'delete-project:' + projectId]
       );
-      return created.rows[0];
+      const createdJob = created.rows[0];
+      if (!createdJob) throw new AppError(500, 'DELETE_JOB_CREATE_FAILED', 'Project cleanup job could not be created.');
+      return createdJob;
     });
 
+    if (!this.queue) throw new AppError(503, 'QUEUE_UNAVAILABLE', 'Background queue is not configured.');
     const queueJobId = 'asset-cleanup-' + job.job_id;
     const queued = await this.queue.getJob(queueJobId);
     if (!queued && job.status !== 'completed') {
@@ -447,7 +466,9 @@ export class StudioService {
     );
 
     for (let index = 0; index < assets.rows.length; index += 1) {
-      await this.storage.deleteObject(assets.rows[index].object_key);
+      const asset = assets.rows[index];
+      if (!asset) continue;
+      await this.storage.deleteObject(asset.object_key);
       const progress = Math.round(((index + 1) / Math.max(assets.rows.length, 1)) * 90);
       await this.pool.query(
         "UPDATE render_jobs SET progress = $2, stage = 'deleting_assets', updated_at = NOW() WHERE job_id = $1",
