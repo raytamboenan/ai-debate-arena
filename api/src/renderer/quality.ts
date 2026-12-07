@@ -8,7 +8,7 @@ export async function validateRenderedFile(path: string): Promise<{ sizeBytes: n
 
 export function validateRenderInput(input: {
   scenes: Array<{ sceneId: string; durationMs: number; kind: string; sourceTurnId?: string | null; speakerTeam?: 'A' | 'B' | null; moderatorScript?: 'opening' | 'transition' | 'closing' | null }>;
-  assets: Array<{ role: 'A' | 'B' | 'moderator'; turnId: string | null; moderatorScript?: 'opening' | 'transition' | 'closing' | null; audioPath: string; videoPath?: string }>;
+  assets: Array<{ role: 'A' | 'B' | 'moderator'; turnId: string | null; moderatorScript?: 'opening' | 'transition' | 'closing' | null; audioPath: string; videoPath?: string; lipSyncStatus?: 'verified' | 'unverified' | null }>;
   preview: boolean;
 }): void {
   if (!input.scenes.length) throw new Error('The render timeline has no scenes.');
@@ -18,6 +18,9 @@ export function validateRenderInput(input: {
     if (scene.kind === 'speaker') {
       const asset = input.assets.find((item) => item.role === scene.speakerTeam && item.turnId === scene.sourceTurnId);
       if (!asset || !asset.audioPath || !asset.videoPath) throw new Error('A speaker scene is missing its matching audio or avatar asset.');
+      if (!input.preview && asset.lipSyncStatus !== 'verified') {
+        throw new Error('A final render requires verified lip-sync for every speaker avatar asset.');
+      }
     }
     if (scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') {
       const script = scene.moderatorScript || scene.kind;
