@@ -15,7 +15,8 @@
   const MAX_TURNS = 10;
 
   const $ = (id) => document.getElementById(id);
-  const views = ['setup', 'debate', 'judging', 'results', 'history'];
+  const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
+  const views = ['setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
   let data = loadData();
   let activeView = 'setup';
   let activeJudgeIndex = 0;
@@ -65,13 +66,15 @@
     activeView = view;
     views.forEach((name) => $(name + '-view').classList.toggle('hidden', name !== view));
     $('hero-strip').classList.toggle('hidden', !['setup', 'history'].includes(view));
-    $('nav-arena').classList.toggle('active', view !== 'history');
+    $('nav-arena').classList.toggle('active', ['setup', 'debate', 'judging', 'results'].includes(view));
     $('nav-history').classList.toggle('active', view === 'history');
+    if ($('nav-video-studio')) $('nav-video-studio').classList.toggle('active', view === 'video-studio');
     if (view === 'setup') renderSetup();
     if (view === 'debate') renderDebate();
     if (view === 'judging') renderJudging();
     if (view === 'results') renderResults();
     if (view === 'history') renderHistory();
+    if (view === 'video-studio' && window.ADAVideoStudio) window.ADAVideoStudio.render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -680,6 +683,7 @@ ${transcript}`;
   $('resume-match-button').addEventListener('click', resumeCurrentMatch);
   $('brand-home').addEventListener('click', (event) => { event.preventDefault(); $('nav-arena').click(); });
   $('nav-history').addEventListener('click', () => setView('history'));
+  if (VIDEO_STUDIO_ENABLED && $('nav-video-studio')) $('nav-video-studio').addEventListener('click', () => setView('video-studio'));
   $('backup-button').addEventListener('click', exportBackup);
   $('import-button').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', (event) => importBackup(event.target.files[0]));
