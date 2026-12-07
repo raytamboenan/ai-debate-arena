@@ -105,7 +105,7 @@ test('Studio renders a local project draft without a backend or media upload', (
   app.window.ADAVideoStudio.render();
 
   assert.match(app.rootElement.innerHTML, /Create video project/);
-  assert.match(app.rootElement.innerHTML, /Phase 1 interface preview/);
+  assert.match(app.rootElement.innerHTML, /Phase 4 provider integration/);
 
   const button = {
     getAttribute(name) { return name === 'data-studio-action' ? 'create-project' : null; }

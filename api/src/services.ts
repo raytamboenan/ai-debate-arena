@@ -39,6 +39,7 @@ type JobRow = {
   attempt_count: number;
   error_code: string | null;
   error_message: string | null;
+  result?: Record<string, unknown> | null;
   created_at: Date;
   started_at: Date | null;
   completed_at: Date | null;
@@ -77,6 +78,7 @@ function jobDto(row: JobRow) {
     progress: row.progress,
     attemptCount: row.attempt_count,
     error: row.error_code ? { code: row.error_code, message: row.error_message } : null,
+    result: row.result || null,
     createdAt: row.created_at,
     startedAt: row.started_at,
     completedAt: row.completed_at
@@ -438,7 +440,7 @@ export class StudioService {
   async getJob(ownerId: string, jobId: string) {
     const result = await this.pool.query<JobRow>(
       `SELECT job_id, project_id, job_type, status, stage, progress, attempt_count,
-              error_code, error_message, created_at, started_at, completed_at
+              error_code, error_message, result, created_at, started_at, completed_at
        FROM render_jobs WHERE job_id = $1 AND owner_id = $2`,
       [jobId, ownerId]
     );

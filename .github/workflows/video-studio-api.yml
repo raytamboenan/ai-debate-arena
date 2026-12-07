@@ -6,6 +6,7 @@ on:
       - main
       - feature/video-production-studio-phase-2
       - feature/video-production-studio-phase-3
+      - feature/video-production-studio-phase-4
     paths:
       - "api/**"
       - "docker-compose.video-studio.yml"

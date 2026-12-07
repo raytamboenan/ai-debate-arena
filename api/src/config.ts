@@ -1,6 +1,35 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import type { JudgeProfile } from './providers/judge/types.js';
+import type { AvatarProviderConfig, MediaAvatarProfile, MediaVoiceProfile, TTSProviderConfig } from './providers/media/types.js';
+
+
+const mediaVoiceCatalogSchema = z.array(z.object({
+  id: z.string().trim().min(1).max(100),
+  providerVoiceId: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).max(120),
+  locale: z.string().trim().min(2).max(24),
+  language: z.string().trim().min(2).max(80),
+  style: z.string().trim().min(2).max(160),
+  roles: z.array(z.enum(['team', 'moderator'])).min(1),
+  commercialUseApproved: z.boolean(),
+  status: z.enum(['available', 'preview-only']),
+  previewText: z.string().min(8).max(400),
+  defaultSpeakingRate: z.number().min(0.7).max(1.3)
+}).strict()).max(100);
+
+const mediaAvatarCatalogSchema = z.array(z.object({
+  id: z.string().trim().min(1).max(100),
+  providerAvatarId: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).max(120),
+  style: z.string().trim().min(2).max(160),
+  languages: z.array(z.string().trim().min(2).max(24)).min(1),
+  previewImageUrl: z.string().url().optional(),
+  supportedAspectRatios: z.array(z.enum(['16:9', '9:16', '1:1'])).min(1),
+  maxClipDurationSeconds: z.number().int().min(1).max(3600),
+  commercialUseApproved: z.boolean(),
+  status: z.enum(['available', 'preview-only'])
+}).strict()).max(100);
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -55,7 +84,25 @@ const envSchema = z.object({
   JUDGE_5_ESTIMATED_COST_USD: z.coerce.number().positive().optional(),
   JUDGE_MAX_BATCH_COST_USD: z.coerce.number().nonnegative().default(0),
   JUDGE_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0),
-  JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000)
+  JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
+  MEDIA_TTS_PROVIDER: z.string().trim().min(1).optional(),
+  MEDIA_TTS_MODEL: z.string().trim().min(1).optional(),
+  MEDIA_TTS_MODEL_VERSION: z.string().trim().min(1).optional(),
+  MEDIA_TTS_BASE_URL: z.string().url().optional(),
+  MEDIA_TTS_API_KEY: z.string().min(1).optional(),
+  MEDIA_TTS_COST_PER_1000_CHARS_USD: z.coerce.number().positive().optional(),
+  MEDIA_AVATAR_PROVIDER: z.string().trim().min(1).optional(),
+  MEDIA_AVATAR_MODEL: z.string().trim().min(1).optional(),
+  MEDIA_AVATAR_MODEL_VERSION: z.string().trim().min(1).optional(),
+  MEDIA_AVATAR_BASE_URL: z.string().url().optional(),
+  MEDIA_AVATAR_API_KEY: z.string().min(1).optional(),
+  MEDIA_AVATAR_COST_PER_MINUTE_USD: z.coerce.number().positive().optional(),
+  MEDIA_VOICE_CATALOG_JSON: z.string().default('[]'),
+  MEDIA_AVATAR_CATALOG_JSON: z.string().default('[]'),
+  MEDIA_MAX_JOB_COST_USD: z.coerce.number().nonnegative().default(0),
+  MEDIA_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0),
+  MEDIA_TIMEOUT_MS: z.coerce.number().int().min(1000).max(180000).default(60000),
+  MEDIA_MAX_TEXT_CHARS: z.coerce.number().int().min(100).max(30000).default(12000)
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -63,7 +110,70 @@ if (!parsed.success) {
   const details = parsed.error.issues.map((issue) => issue.path.join('.') + ': ' + issue.message).join('; ');
   throw new Error('Invalid API environment: ' + details);
 }
+
 const env = parsed.data;
+
+function parseCatalog<T>(raw: string, schema: z.ZodType<T>, label: string): T {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error(label + ' must contain valid JSON.');
+  }
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new Error(label + ' does not match the required media catalog schema.');
+  }
+  return result.data;
+}
+
+const mediaVoiceProfiles = parseCatalog(env.MEDIA_VOICE_CATALOG_JSON, mediaVoiceCatalogSchema, 'MEDIA_VOICE_CATALOG_JSON') as MediaVoiceProfile[];
+const mediaAvatarProfiles = parseCatalog(env.MEDIA_AVATAR_CATALOG_JSON, mediaAvatarCatalogSchema, 'MEDIA_AVATAR_CATALOG_JSON') as MediaAvatarProfile[];
+
+function buildMediaConfig<T>(label: string, fields: Array<string | undefined>, config: T): T | null {
+  const configured = fields.filter((value) => value !== undefined && value !== '').length;
+  if (configured === 0) return null;
+  if (configured !== fields.length) throw new Error(label + ' configuration is incomplete.');
+  return config;
+}
+
+const mediaTts = buildMediaConfig<TTSProviderConfig>('MEDIA_TTS', [
+  env.MEDIA_TTS_PROVIDER, env.MEDIA_TTS_MODEL, env.MEDIA_TTS_MODEL_VERSION,
+  env.MEDIA_TTS_BASE_URL, env.MEDIA_TTS_API_KEY, env.MEDIA_TTS_COST_PER_1000_CHARS_USD?.toString()
+], {
+  provider: env.MEDIA_TTS_PROVIDER || '',
+  model: env.MEDIA_TTS_MODEL || '',
+  modelVersion: env.MEDIA_TTS_MODEL_VERSION || '',
+  baseUrl: env.MEDIA_TTS_BASE_URL || '',
+  apiKey: env.MEDIA_TTS_API_KEY || '',
+  costPer1000CharsUsd: env.MEDIA_TTS_COST_PER_1000_CHARS_USD || 0
+});
+
+const mediaAvatar = buildMediaConfig<AvatarProviderConfig>('MEDIA_AVATAR', [
+  env.MEDIA_AVATAR_PROVIDER, env.MEDIA_AVATAR_MODEL, env.MEDIA_AVATAR_MODEL_VERSION,
+  env.MEDIA_AVATAR_BASE_URL, env.MEDIA_AVATAR_API_KEY, env.MEDIA_AVATAR_COST_PER_MINUTE_USD?.toString()
+], {
+  provider: env.MEDIA_AVATAR_PROVIDER || '',
+  model: env.MEDIA_AVATAR_MODEL || '',
+  modelVersion: env.MEDIA_AVATAR_MODEL_VERSION || '',
+  baseUrl: env.MEDIA_AVATAR_BASE_URL || '',
+  apiKey: env.MEDIA_AVATAR_API_KEY || '',
+  costPerMinuteUsd: env.MEDIA_AVATAR_COST_PER_MINUTE_USD || 0
+});
+
+if (mediaVoiceProfiles.some((profile, index) => mediaVoiceProfiles.findIndex((item) => item.id === profile.id) !== index)) {
+  throw new Error('MEDIA_VOICE_CATALOG_JSON contains duplicate voice profile IDs.');
+}
+if (mediaAvatarProfiles.some((profile, index) => mediaAvatarProfiles.findIndex((item) => item.id === profile.id) !== index)) {
+  throw new Error('MEDIA_AVATAR_CATALOG_JSON contains duplicate avatar profile IDs.');
+}
+if (env.NODE_ENV === 'production' && (
+  (mediaTts && !mediaTts.baseUrl.startsWith('https://')) ||
+  (mediaAvatar && !mediaAvatar.baseUrl.startsWith('https://')) ||
+  mediaAvatarProfiles.some((profile) => profile.previewImageUrl && !profile.previewImageUrl.startsWith('https://'))
+)) {
+  throw new Error('Production media provider and preview URLs must use HTTPS.');
+}
 
 if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
   throw new Error('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be provided together.');
@@ -131,7 +241,15 @@ export const config = Object.freeze({
   judgeProfiles,
   judgeMaxBatchCostUsd: env.JUDGE_MAX_BATCH_COST_USD,
   judgeDailyBudgetUsd: env.JUDGE_DAILY_BUDGET_USD,
-  judgeTimeoutMs: env.JUDGE_TIMEOUT_MS
+  judgeTimeoutMs: env.JUDGE_TIMEOUT_MS,
+  mediaTts,
+  mediaAvatar,
+  mediaVoiceProfiles,
+  mediaAvatarProfiles,
+  mediaMaxJobCostUsd: env.MEDIA_MAX_JOB_COST_USD,
+  mediaDailyBudgetUsd: env.MEDIA_DAILY_BUDGET_USD,
+  mediaTimeoutMs: env.MEDIA_TIMEOUT_MS,
+  mediaMaxTextChars: env.MEDIA_MAX_TEXT_CHARS
 });
 
 export type AppConfig = typeof config;

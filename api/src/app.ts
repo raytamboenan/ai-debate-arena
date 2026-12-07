@@ -18,15 +18,20 @@ import {
   manualEvaluationSchema,
   evaluationBatchParamsSchema,
   evaluationJudgeParamsSchema,
-  evaluationQuerySchema
+  evaluationQuerySchema,
+  mediaGenerationSchema,
+  confirmMediaGenerationSchema,
+  voicePreviewSchema
 } from './schemas.js';
 import type { StudioService } from './services.js';
 import type { ResponseEvaluationService } from './services/evaluations.js';
+import type { MediaGenerationService } from './services/media-generation.js';
 
 type AppDependencies = {
   config: AppConfig;
   service: StudioService;
   evaluationService?: ResponseEvaluationService;
+  mediaService?: MediaGenerationService;
 };
 
 function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.infer<S> {
@@ -206,6 +211,55 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { job: await deps.service.cancelJob(ownerId(request), params.jobId) };
   });
 
+
+  const media = deps.mediaService;
+  const requireMedia = () => {
+    if (!media) throw new AppError(503, 'MEDIA_GENERATION_UNAVAILABLE', 'Media generation is not configured on this API instance.');
+    return media;
+  };
+
+  app.get('/api/v1/media-providers/status', auth, async () => ({
+    configuration: requireMedia().getConfiguration()
+  }));
+
+  app.get('/api/v1/media-library', auth, async () => ({
+    library: requireMedia().getLibrary()
+  }));
+
+  app.post('/api/v1/media/voice-preview', {
+    ...auth,
+    config: { rateLimit: { max: 3, timeWindow: '1 minute' } }
+  }, async (request) => {
+    const input = parse(voicePreviewSchema, request.body);
+    return { preview: await requireMedia().previewVoice(ownerId(request), input.voiceId) };
+  });
+
+  app.post('/api/v1/video-projects/:projectId/media-estimate', {
+    ...auth,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } }
+  }, async (request) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    const input = parse(mediaGenerationSchema, request.body);
+    return { estimate: await requireMedia().estimateGeneration(ownerId(request), params.projectId, input) };
+  });
+
+  app.post('/api/v1/video-projects/:projectId/media-generation', {
+    ...auth,
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    const params = parse(projectIdParamsSchema, request.params);
+    const input = parse(confirmMediaGenerationSchema, request.body);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+      throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header between 8 and 128 characters.');
+    }
+    const { confirmedEstimatedCostUsd, ...generation } = input;
+    const job = await requireMedia().requestGeneration(
+      ownerId(request), params.projectId, generation, key, confirmedEstimatedCostUsd
+    );
+    reply.code(202);
+    return { job };
+  });
 
   const evaluations = deps.evaluationService;
   const requireEvaluations = () => {

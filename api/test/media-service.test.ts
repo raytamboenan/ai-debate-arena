@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MediaGenerationService } from '../src/services/media-generation.js';
+import type { AvatarProviderConfig, MediaAvatarProfile, MediaVoiceProfile, TTSProviderConfig } from '../src/providers/media/types.js';
+import type { Pool } from 'pg';
+import type { PrivateObjectStorage } from '../src/storage.js';
+
+const ttsConfig: TTSProviderConfig = {
+  provider: 'tts-provider',
+  model: 'tts-model',
+  modelVersion: 'tts-model-v1',
+  baseUrl: 'https://provider.example/tts',
+  apiKey: 'server-side-secret',
+  costPer1000CharsUsd: 0.01
+};
+const avatarConfig: AvatarProviderConfig = {
+  provider: 'avatar-provider',
+  model: 'avatar-model',
+  modelVersion: 'avatar-model-v1',
+  baseUrl: 'https://provider.example/avatar',
+  apiKey: 'avatar-server-side-secret',
+  costPerMinuteUsd: 0.5
+};
+
+const approvedVoice: MediaVoiceProfile = {
+  id: 'voice-approved',
+  providerVoiceId: 'provider-voice-01',
+  name: 'Indonesian Clear',
+  locale: 'id-ID',
+  language: 'Indonesian',
+  style: 'Clear and measured',
+  roles: ['team', 'moderator'],
+  commercialUseApproved: true,
+  status: 'available',
+  previewText: 'Selamat datang di AI Debate Arena.',
+  defaultSpeakingRate: 1
+};
+const approvedAvatar: MediaAvatarProfile = {
+  id: 'avatar-approved',
+  providerAvatarId: 'provider-avatar-01',
+  name: 'Studio Presenter',
+  style: 'Professional presenter',
+  languages: ['id-ID'],
+  previewImageUrl: 'https://cdn.example/avatar.webp',
+  supportedAspectRatios: ['16:9'],
+  maxClipDurationSeconds: 120,
+  commercialUseApproved: true,
+  status: 'available'
+};
+
+function service(options: {
+  tts?: TTSProviderConfig | null;
+  avatar?: AvatarProviderConfig | null;
+  voices?: MediaVoiceProfile[];
+  avatars?: MediaAvatarProfile[];
+  maxJobCostUsd?: number;
+  dailyBudgetUsd?: number;
+}) {
+  return new MediaGenerationService(
+    {} as Pool,
+    null,
+    {} as PrivateObjectStorage,
+    options.tts ?? null,
+    options.avatar ?? null,
+    options.voices || [],
+    options.avatars || [],
+    { maxJobCostUsd: options.maxJobCostUsd || 0, dailyBudgetUsd: options.dailyBudgetUsd || 0, maxTextChars: 12000 },
+    options.tts ? { async synthesize() { throw new Error('not used in configuration test'); } } : null,
+    options.avatar ? { async renderSpeechClip() { throw new Error('not used in configuration test'); } } : null
+  );
+}
+
+test('media generation remains disabled without providers, approved profiles, and explicit budgets', () => {
+  const config = service({}).getConfiguration();
+  assert.equal(config.ttsConfigured, false);
+  assert.equal(config.avatarConfigured, false);
+  assert.equal(config.voicePreviewEnabled, false);
+  assert.equal(config.speakerGenerationEnabled, false);
+  assert.equal(config.moderatorGenerationEnabled, false);
+});
+
+test('sample profiles cannot unlock provider generation even when provider endpoints are present', () => {
+  const sampleVoice = { ...approvedVoice, commercialUseApproved: false, status: 'preview-only' as const };
+  const sampleAvatar = { ...approvedAvatar, commercialUseApproved: false, status: 'preview-only' as const };
+  const config = service({
+    tts: ttsConfig,
+    avatar: avatarConfig,
+    voices: [sampleVoice],
+    avatars: [sampleAvatar],
+    maxJobCostUsd: 2,
+    dailyBudgetUsd: 20
+  }).getConfiguration();
+  assert.equal(config.voiceCatalogCount, 0);
+  assert.equal(config.avatarCatalogCount, 0);
+  assert.equal(config.voicePreviewEnabled, false);
+  assert.equal(config.speakerGenerationEnabled, false);
+  assert.equal(config.moderatorGenerationEnabled, false);
+});
+
+test('approved provider catalogs unlock only the capabilities supported by the configured profiles', () => {
+  const config = service({
+    tts: ttsConfig,
+    avatar: avatarConfig,
+    voices: [approvedVoice],
+    avatars: [approvedAvatar],
+    maxJobCostUsd: 2,
+    dailyBudgetUsd: 20
+  }).getConfiguration();
+  assert.equal(config.voicePreviewEnabled, true);
+  assert.equal(config.speakerGenerationEnabled, true);
+  assert.equal(config.moderatorGenerationEnabled, true);
+  assert.equal(config.voiceCatalogCount, 1);
+  assert.equal(config.avatarCatalogCount, 1);
+});
+
+test('public media catalog omits provider-side identifiers and credentials', () => {
+  const library = service({
+    tts: ttsConfig,
+    avatar: avatarConfig,
+    voices: [approvedVoice],
+    avatars: [approvedAvatar],
+    maxJobCostUsd: 2,
+    dailyBudgetUsd: 20
+  }).getLibrary();
+  const serialized = JSON.stringify(library);
+  assert.match(serialized, /Indonesian Clear/);
+  assert.match(serialized, /Studio Presenter/);
+  assert.doesNotMatch(serialized, /provider-voice-01/);
+  assert.doesNotMatch(serialized, /provider-avatar-01/);
+  assert.doesNotMatch(serialized, /server-side-secret/);
+});

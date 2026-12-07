@@ -12,6 +12,11 @@
   let activeProjectId = null;
   let activeSceneId = null;
   let avatarTarget = 'A';
+  let mediaConfiguration = null;
+  let mediaLibrary = { voices: [], avatars: [] };
+  let mediaCatalogLoaded = false;
+  let mediaCatalogLoading = false;
+  let pendingMediaQuote = null;
 
   function $(selector, root) { return (root || document).querySelector(selector); }
   function escapeHTML(value) {
@@ -64,14 +69,51 @@
     project.updatedAt = new Date().toISOString();
     return writeProjects(store);
   }
-  function avatarForTeam(project, team) {
-    return Library.getAvatar(project.config.avatarAssignments[team]);
+  function catalogItems(localItems, remoteItems) {
+    const seen = {};
+    return localItems.concat(remoteItems || []).filter(function (item) {
+      if (!item || seen[item.id]) return false;
+      seen[item.id] = true;
+      return true;
+    });
   }
-  function voiceOptions(selected) {
-    return Library.voices.map(function (voice) {
+  function allAvatars() { return catalogItems(Library.avatars, mediaLibrary.avatars); }
+  function allVoices() { return catalogItems(Library.voices, mediaLibrary.voices); }
+  function findAvatar(id) { return allAvatars().find(function (item) { return item.id === id; }) || null; }
+  function findVoice(id) { return allVoices().find(function (item) { return item.id === id; }) || null; }
+  function avatarForTeam(project, team) {
+    return findAvatar(project.config.avatarAssignments[team]);
+  }
+  function voiceOptions(selected, role) {
+    return allVoices().filter(function (voice) {
+      return !role || !Array.isArray(voice.roles) || voice.roles.indexOf(role) >= 0;
+    }).map(function (voice) {
+      const providerState = voice.status === 'available' && voice.commercialUseApproved ? 'provider ready' : 'sample only';
       return '<option value="' + escapeHTML(voice.id) + '"' + (voice.id === selected ? ' selected' : '') + '>' +
-        escapeHTML(voice.name + ' · ' + voice.language + ' · ' + voice.style) + '</option>';
+        escapeHTML(voice.name + ' · ' + voice.language + ' · ' + voice.style + ' · ' + providerState) + '</option>';
     }).join('');
+  }
+  function ensureMediaCatalog() {
+    if (mediaCatalogLoaded || mediaCatalogLoading || !API || !API.isReady()) return;
+    mediaCatalogLoading = true;
+    Promise.all([API.getMediaConfiguration(), API.getMediaLibrary()]).then(function (results) {
+      mediaConfiguration = results[0].configuration || null;
+      mediaLibrary = results[1].library || { voices: [], avatars: [] };
+      mediaCatalogLoaded = true;
+      render();
+    }).catch(function () {
+      mediaConfiguration = null;
+    }).finally(function () {
+      mediaCatalogLoading = false;
+    });
+  }
+  function voicePreviewButton(voice, role) {
+    const ready = Boolean(API && API.isReady() && mediaConfiguration && mediaConfiguration.voicePreviewEnabled &&
+      voice && voice.status === 'available' && voice.commercialUseApproved);
+    return '<button type="button" class="studio-voice-preview" data-studio-action="preview-voice" data-voice-id="' +
+      escapeHTML(voice ? voice.id : '') + '" data-voice-role="' + role + '"' + (ready ? '' : ' disabled') +
+      ' title="' + (ready ? 'Generate and play a short provider voice sample' : 'A configured TTS provider and approved voice profile are required') +
+      '">Play voice preview</button>';
   }
   function matchStatus(match) {
     if (match.status === 'completed') return 'Completed';
@@ -152,13 +194,17 @@
     const a = project.config.avatarAssignments.A === avatar.id;
     const b = project.config.avatarAssignments.B === avatar.id;
     const assigned = a || b;
+    const previewUrl = typeof avatar.previewImageUrl === 'string' && avatar.previewImageUrl.indexOf('https://') === 0
+      ? '<img src="' + escapeHTML(avatar.previewImageUrl) + '" alt="' + escapeHTML(avatar.name) + ' avatar preview" loading="lazy">'
+      : '<span class="studio-avatar-initials">' + escapeHTML(avatar.initials || avatar.name.split(/\s+/).map(function (part) { return part.charAt(0); }).slice(0, 2).join('')) + '</span><span class="studio-avatar-silhouette"></span>';
+    const providerReady = avatar.status === 'available' && avatar.commercialUseApproved;
     return '<article class="studio-avatar-card' + (assigned ? ' is-assigned' : '') + '">' +
-      '<div class="studio-avatar-art tone-' + escapeHTML(avatar.tone) + '"><span class="studio-avatar-initials">' + escapeHTML(avatar.initials) + '</span><span class="studio-avatar-silhouette"></span></div>' +
-      '<div class="studio-avatar-info"><strong>' + escapeHTML(avatar.name) + '</strong><span>' + escapeHTML(avatar.style) + '</span><small>' + escapeHTML(avatar.languages.join(' / ')) + '</small></div>' +
+      '<div class="studio-avatar-art tone-' + escapeHTML(avatar.tone || 'violet') + '">' + previewUrl + '</div>' +
+      '<div class="studio-avatar-info"><strong>' + escapeHTML(avatar.name) + '</strong><span>' + escapeHTML(avatar.style) + '</span><small>' + escapeHTML((avatar.languages || []).join(' / ')) + '</small></div>' +
       '<div class="studio-avatar-assign">' +
       '<button type="button" class="button button-small ' + (a ? 'button-primary' : 'button-secondary') + '" data-studio-action="assign-avatar" data-avatar-id="' + escapeHTML(avatar.id) + '" data-team="A">' + (a ? '✓ Team A' : 'Assign A') + '</button>' +
       '<button type="button" class="button button-small ' + (b ? 'button-primary' : 'button-secondary') + '" data-studio-action="assign-avatar" data-avatar-id="' + escapeHTML(avatar.id) + '" data-team="B">' + (b ? '✓ Team B' : 'Assign B') + '</button></div>' +
-      '<div class="studio-avatar-foot"><span>Sample profile</span><span>Not renderable yet</span></div></article>';
+      '<div class="studio-avatar-foot"><span>' + (providerReady ? 'Approved catalog entry' : 'Illustrative sample only') + '</span><span>' + (providerReady ? 'Generation eligible' : 'Not generation eligible') + '</span></div></article>';
   }
   function renderPreview(project, match, scene) {
     if (!scene) return '<div class="studio-preview-empty">Pilih sebuah adegan untuk melihat komposisi preview.</div>';
@@ -214,35 +260,156 @@
       '<div class="studio-editor-note">Scene timing is generated automatically. Fine-grained trim controls will follow after the render engine is connected.</div>' +
       '<button type="button" class="button button-primary" data-studio-action="save-scene">Save scene override</button></div>';
   }
-  function renderProject(project, match) {
+    function mediaPayloadForScene(scene) {
+    if (!scene) return null;
+    if (scene.kind === 'speaker' && (scene.speakerTeam === 'A' || scene.speakerTeam === 'B')) {
+      return { role: scene.speakerTeam, turnId: scene.sourceTurnId, speakingRate: 1 };
+    }
+    if (scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') {
+      return { role: 'moderator', moderatorScript: scene.kind, speakingRate: 1 };
+    }
+    return null;
+  }
+  function renderMediaGenerationControls(project, scene) {
+    const payload = mediaPayloadForScene(scene);
+    if (!payload) return '<div class="studio-media-generation"><strong>Media generation</strong><p>Select a speaker or moderator scene to prepare its voice and avatar assets.</p></div>';
+    const quote = pendingMediaQuote && pendingMediaQuote.projectId === project.projectId &&
+      pendingMediaQuote.sceneId === scene.sceneId ? pendingMediaQuote : null;
+    const job = project.mediaJobs && project.mediaJobs[scene.sceneId] ? project.mediaJobs[scene.sceneId] : null;
+    const providerEnabled = Boolean(mediaConfiguration && (payload.role === 'moderator'
+      ? mediaConfiguration.moderatorGenerationEnabled
+      : mediaConfiguration.speakerGenerationEnabled));
+    const canEstimate = Boolean(API && API.isReady() && project.backendProjectId && providerEnabled);
+    let status = 'Connect the backend and approved media providers to enable generation.';
+    if (mediaCatalogLoading) status = 'Checking media provider configuration…';
+    else if (!project.backendProjectId) status = 'Sync this selected match to the backend before generating media.';
+    else if (!mediaConfiguration) status = 'Media provider configuration is unavailable.';
+    else if (!providerEnabled) status = payload.role === 'moderator'
+      ? 'Moderator TTS is not configured, approved, or within the active spending limits.'
+      : 'TTS, avatar provider, approved profiles, or spending limits are not configured.';
+    else status = payload.role === 'moderator'
+      ? 'Moderator narration is voice-only. No moderator avatar will be generated.'
+      : 'The selected team voice reads only its own response and its assigned avatar speaks that audio.';
+    const quoteMarkup = quote
+      ? '<div class="studio-media-quote"><strong>Estimated media cost: ' + Number(quote.estimate.estimatedCostUsd || 0).toFixed(4) + ' USD</strong><span>' +
+        (quote.estimate.cache && quote.estimate.cache.voiceAudio ? 'Voice audio cached' : 'Voice audio generation') + ' · ' +
+        (payload.role === 'moderator' ? 'Moderator voice only' : (quote.estimate.cache && quote.estimate.cache.avatarVideo ? 'Avatar clip cached' : 'Avatar speaking clip generation')) +
+        '</span><button type="button" class="button button-primary button-full" data-studio-action="confirm-media">Confirm cost and generate</button></div>'
+      : '';
+    const jobMarkup = job
+      ? '<div class="studio-media-job"><strong>Generation job · ' + escapeHTML(job.status || 'queued') + '</strong>' +
+        (job.result
+          ? '<span>Voice asset: ' + escapeHTML(job.result.voiceAssetId || '—') + (job.result.avatarAssetId ? ' · Avatar asset: ' + escapeHTML(job.result.avatarAssetId) : ' · Voice-only') +
+            (job.result.lipSyncStatus ? ' · Lip-sync: ' + escapeHTML(job.result.lipSyncStatus) : '') + '</span>'
+          : '<span>Job ID: ' + escapeHTML(job.jobId) + '</span>') +
+        '<button type="button" class="button button-small button-secondary" data-studio-action="refresh-media-job" data-scene-id="' + escapeHTML(scene.sceneId) + '">Refresh job status</button></div>'
+      : '';
+    return '<div class="studio-media-generation"><div class="studio-media-generation-head"><strong>Phase 4 · Generate media assets</strong><span>' +
+      (payload.role === 'moderator' ? 'VOICE ONLY' : 'VOICE + AVATAR') + '</span></div><p>' + escapeHTML(status) + '</p>' +
+      '<button type="button" class="button button-secondary button-full" data-studio-action="estimate-media" ' + (canEstimate ? '' : 'disabled') + '>Estimate generation cost</button>' +
+      quoteMarkup + jobMarkup + '</div>';
+  }
+  async function previewVoice(voiceId) {
+    if (!API || !API.isReady()) { notify('Hubungkan backend dan identity provider untuk mencoba suara.'); return; }
+    try {
+      const result = await API.previewVoice(voiceId);
+      const preview = result.preview;
+      const audio = new window.Audio('data:' + preview.contentType + ';base64,' + preview.audioBase64);
+      await audio.play();
+      notify('Memutar sampel suara provider. Durasi ' + (preview.durationMs / 1000).toFixed(1) + ' detik.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Voice preview gagal dibuat.');
+    }
+  }
+  async function estimateMediaGeneration() {
+    const project = getProject();
+    const match = project ? getMatch(project.matchId) : null;
+    const scene = project && project.scenePlan.find(function (item) { return item.sceneId === activeSceneId; });
+    const payload = mediaPayloadForScene(scene);
+    if (!project || !match || !scene || !payload) return;
+    if (!project.backendProjectId) { notify('Sinkronkan project ke backend terlebih dahulu.'); return; }
+    try {
+      const result = await API.estimateMediaGeneration(project.backendProjectId, payload);
+      pendingMediaQuote = { projectId: project.projectId, sceneId: scene.sceneId, payload, estimate: result.estimate };
+      render();
+      notify('Estimasi media siap. Belum ada provider yang dipanggil.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Estimasi media gagal.');
+    }
+  }
+  async function confirmMediaGeneration() {
+    const project = getProject();
+    if (!project || !pendingMediaQuote || pendingMediaQuote.projectId !== project.projectId) return;
+    const quote = pendingMediaQuote;
+    try {
+      const result = await API.generateMedia(
+        project.backendProjectId,
+        quote.payload,
+        quote.estimate.estimatedCostUsd,
+        'ada-media-' + project.projectId.slice(-24) + '-' + quote.sceneId.slice(-24) + '-' + Schema.makeId('req').slice(-16)
+      );
+      updateProject(function (item) {
+        item.mediaJobs = item.mediaJobs || {};
+        item.mediaJobs[quote.sceneId] = {
+          jobId: result.job.jobId,
+          status: result.job.status,
+          estimatedCostUsd: result.job.estimatedCostUsd,
+          requestedAt: new Date().toISOString()
+        };
+      });
+      pendingMediaQuote = null;
+      render();
+      notify('Media generation masuk antrean. Audio dan avatar akan disimpan di private storage.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Media generation tidak dapat dimulai.');
+    }
+  }
+  async function refreshMediaJob(sceneId) {
+    const project = getProject();
+    const job = project && project.mediaJobs && project.mediaJobs[sceneId];
+    if (!project || !job || !job.jobId) return;
+    try {
+      const result = await API.getJob(job.jobId);
+      updateProject(function (item) {
+        item.mediaJobs = item.mediaJobs || {};
+        item.mediaJobs[sceneId] = Object.assign({}, item.mediaJobs[sceneId] || {}, result.job);
+      });
+      render();
+      notify('Status media job diperbarui: ' + result.job.status + '.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Status media job gagal dimuat.');
+    }
+  }
+
+function renderProject(project, match) {
     const activeScene = project.scenePlan.find(function (scene) { return scene.sceneId === activeSceneId; }) || project.scenePlan[0] || null;
     if (activeScene && !activeSceneId) activeSceneId = activeScene.sceneId;
     const a = avatarForTeam(project, 'A');
     const b = avatarForTeam(project, 'B');
     const voices = project.config.voiceAssignments;
-    const selectedVoiceA = Library.getVoice(voices.A);
-    const selectedVoiceB = Library.getVoice(voices.B);
-    const selectedVoiceM = Library.getVoice(voices.moderator);
+    const selectedVoiceA = findVoice(voices.A);
+    const selectedVoiceB = findVoice(voices.B);
+    const selectedVoiceM = findVoice(voices.moderator);
     return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">' + (project.backendSyncState === 'syncing' ? 'SYNCING' : project.backendSyncState === 'pending' ? 'SYNC PENDING' : project.backendProjectId && project.backendSyncState === 'synced' ? 'BACKEND SYNCED' : 'DRAFT · LOCAL ONLY') + '</span></div>' +
       '<div class="studio-project-grid">' +
       '<div class="studio-project-main">' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">01 / AVATAR LIBRARY</span><h3>Choose your competitors</h3><p>Assign one consistent avatar to each team.</p></div><span class="studio-tag studio-tag-neutral">6 sample profiles</span></div>' +
+      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">01 / AVATAR LIBRARY</span><h3>Choose your competitors</h3><p>Assign one consistent avatar to each team.</p></div><span class="studio-tag studio-tag-neutral">' + allAvatars().length + ' catalog profiles</span></div>' +
       '<div class="studio-assignment-strip"><span>TEAM A <b>' + escapeHTML(a ? a.name : 'Not assigned') + '</b></span><span>TEAM B <b>' + escapeHTML(b ? b.name : 'Not assigned') + '</b></span></div>' +
-      '<div class="studio-avatar-grid">' + Library.avatars.map(function (avatar) { return renderAvatarCard(project, avatar); }).join('') + '</div>' +
-      '<p class="studio-footnote">These are illustrative catalog profiles, not connected provider avatars. No portrait generation or lip-sync is available in Phase 1.</p></section>' +
+      '<div class="studio-avatar-grid">' + allAvatars().map(function (avatar) { return renderAvatarCard(project, avatar); }).join('') + '</div>' +
+      '<p class="studio-footnote">Only backend catalog entries explicitly marked as commercially approved can be generated. Local sample silhouettes are illustrative and are not licensed provider assets.</p></section>' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">02 / VOICE DIRECTION</span><h3>Voice profiles</h3><p>Separate voice identity for both teams and the moderator.</p></div><span class="studio-tag studio-tag-neutral">3 roles</span></div>' +
       '<div class="studio-voice-grid">' +
-      '<label class="studio-field"><span>TEAM A · ' + escapeHTML(match.teamA.name) + '</span><select data-voice-role="A">' + voiceOptions(voices.A) + '</select><small>' + escapeHTML(selectedVoiceA ? selectedVoiceA.style : 'Choose a profile') + '</small></label>' +
-      '<label class="studio-field"><span>TEAM B · ' + escapeHTML(match.teamB.name) + '</span><select data-voice-role="B">' + voiceOptions(voices.B) + '</select><small>' + escapeHTML(selectedVoiceB ? selectedVoiceB.style : 'Choose a profile') + '</small></label>' +
-      '<label class="studio-field studio-moderator-field"><span>MODERATOR · VOICE ONLY</span><select data-voice-role="moderator">' + voiceOptions(voices.moderator) + '</select><small>' + escapeHTML(selectedVoiceM ? selectedVoiceM.style : 'Choose a profile') + ' · No avatar</small></label>' +
-      '</div><div class="studio-note-inline">Voice profiles are sample settings only. Audio synthesis and voice previews are not connected.</div></section>' +
+      '<div class="studio-field"><label><span>TEAM A · ' + escapeHTML(match.teamA.name) + '</span><select data-voice-role="A">' + voiceOptions(voices.A, 'team') + '</select></label><small>' + escapeHTML(selectedVoiceA ? selectedVoiceA.style : 'Choose a profile') + '</small>' + voicePreviewButton(selectedVoiceA, 'A') + '</div>' +
+      '<div class="studio-field"><label><span>TEAM B · ' + escapeHTML(match.teamB.name) + '</span><select data-voice-role="B">' + voiceOptions(voices.B, 'team') + '</select></label><small>' + escapeHTML(selectedVoiceB ? selectedVoiceB.style : 'Choose a profile') + '</small>' + voicePreviewButton(selectedVoiceB, 'B') + '</div>' +
+      '<div class="studio-field studio-moderator-field"><label><span>MODERATOR · VOICE ONLY</span><select data-voice-role="moderator">' + voiceOptions(voices.moderator, 'moderator') + '</select></label><small>' + escapeHTML(selectedVoiceM ? selectedVoiceM.style : 'Choose a profile') + ' · No avatar</small>' + voicePreviewButton(selectedVoiceM, 'moderator') + '</div>' +
+      '</div><div class="studio-note-inline">Sample profiles are illustrative. Provider-backed voice previews use a short catalog sample, never a debate transcript. Voice and avatar providers are configured server-side.</div></section>' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">03 / CINEMATIC EDIT</span><h3>Automatic scene plan</h3><p>Generated from the selected match. Select a scene to override its visual treatment.</p></div><span class="studio-tag studio-tag-neutral">' + project.scenePlan.length + ' scenes</span></div>' +
       '<div class="studio-scene-layout"><div class="studio-scene-list">' + renderSceneList(project, match) + '</div><div class="studio-scene-editor">' + renderEditor(project, activeScene) + '</div></div>' +
       '<p class="studio-footnote">Response text and final scores are read-only here. Editing the source match later will make this project snapshot stale.</p></section>' +
       '</div><aside class="studio-project-aside">' +
       '<section class="studio-panel studio-preview-panel"><div class="studio-panel-heading"><div><span class="eyebrow">04 / PREVIEW MONITOR</span><h3>Scene preview</h3><p>Visual layout preview only.</p></div><span class="studio-live-pill"><i></i> MOCKUP</span></div>' +
       '<div id="studio-preview-frame">' + renderPreview(project, match, activeScene) + '</div>' +
-      '<button type="button" class="button button-secondary button-full" data-studio-action="preview-layout">Preview selected scene</button></section>' +
+      '<button type="button" class="button button-secondary button-full" data-studio-action="preview-layout">Preview selected scene</button>' + renderMediaGenerationControls(project, activeScene) + '</section>' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">05 / DELIVERY</span><h3>Output profile</h3><p>Master export target.</p></div></div>' +
       '<div class="studio-output-spec"><div><span>FORMAT</span><b>MP4 · H.264</b></div><div><span>RESOLUTION</span><b>1920 × 1080</b></div><div><span>FRAME RATE</span><b>30 FPS</b></div><div><span>AUDIO</span><b>AAC · 48 kHz</b></div></div>' +
       '<label class="studio-toggle studio-caption-toggle"><input type="checkbox" data-config-setting="captions" ' + (project.config.captions.enabled ? 'checked' : '') + '><span>Burn in subtitles</span></label>' +
@@ -252,7 +419,7 @@
       '<button type="button" class="button button-primary button-full" disabled title="Available after Phase 5 renderer integration">Render final video <span>↗</span></button>' +
       '<button type="button" class="button button-ghost button-full" disabled title="Available after Phase 5 renderer integration">Generate preview render</button>' +
       '</section>' +
-      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 5</b></div></section>' +
+      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>' + (mediaConfiguration && mediaConfiguration.avatarConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>' + (mediaConfiguration && mediaConfiguration.ttsConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 5</b></div></section>' +
       '</aside></div>';
   }
   function render() {
@@ -277,8 +444,8 @@
       return '<button type="button" class="studio-draft-row' + (item.projectId === activeProjectId ? ' is-active' : '') + '" data-studio-action="open-project" data-project-id="' + escapeHTML(item.projectId) + '"><strong>' + escapeHTML(item.matchSummary.topic) + '</strong><small>' + escapeHTML(item.status.toUpperCase()) + ' · ' + new Date(item.updatedAt).toLocaleDateString('id-ID') + '</small></button>';
     }).join('');
     root.innerHTML = '<div class="studio-shell">' +
-      '<div class="studio-heading"><div><div class="eyebrow">VIDEO PRODUCTION / PHASE 1</div><h2>Turn a debate into a production.</h2><p>Configure competitors, voice direction, cinematic scenes, and delivery settings in one workspace.</p></div><span class="studio-status"><i></i> LOCAL PROTOTYPE</span></div>' +
-      '<div class="studio-banner"><span class="studio-banner-icon">i</span><div><strong>Phase 1 interface preview</strong><p>Projects and editing choices are saved in this browser only. Avatar previews, audio generation, AI response judges, cloud storage, and video rendering are not connected. No match transcript is uploaded.</p></div></div>' +
+      '<div class="studio-heading"><div><div class="eyebrow">VIDEO PRODUCTION / PHASE 4</div><h2>Turn a debate into a production.</h2><p>Configure stable competitor identities, provider-backed voices, moderator narration, and scene media assets.</p></div><span class="studio-status"><i></i> MEDIA ADAPTER FOUNDATION</span></div>' +
+      '<div class="studio-banner"><span class="studio-banner-icon">i</span><div><strong>Phase 4 provider integration</strong><p>Sample catalog entries remain preview-only. Real generation requires operator-approved voice/avatar catalogs, server-side provider credentials, an authenticated backend, and explicit spending limits. Moderator narration never receives an avatar. No media is generated until you request and confirm its estimate.</p></div></div>' +
       '<div class="studio-layout"><aside class="studio-sidebar">' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">SOURCE / MATCH</span><h3>Choose a debate</h3><p>Select one saved match for this project.</p></div></div>' +
       (matches.length ? '<label class="studio-field"><span>SAVED MATCH</span><select id="studio-match-select">' + matchOptions + '</select></label>' +
@@ -291,6 +458,7 @@
       '<div class="studio-main">' + (project && match ? renderProject(project, match) :
         '<div class="studio-welcome"><div class="studio-welcome-mark">ADA</div><div class="eyebrow">PRODUCTION WORKSPACE</div><h3>Start with a match.</h3><p>Choose a saved debate and create a local project draft. The project will capture a versioned match reference, not duplicate or upload your transcript.</p><div class="studio-welcome-steps"><span>01 · Select match</span><span>02 · Create draft</span><span>03 · Configure scenes</span></div></div>') +
       '</div></div></div>';
+    ensureMediaCatalog();
   }
 
   function createProject() {
@@ -320,7 +488,7 @@
   }
 
   function assignAvatar(avatarId, team) {
-    const avatar = Library.getAvatar(avatarId);
+    const avatar = findAvatar(avatarId);
     if (!avatar || (team !== 'A' && team !== 'B')) return;
     const project = getProject();
     if (!project) return;
@@ -329,6 +497,7 @@
       notify('Avatar ini sedang dipakai Team ' + other + '. Pilih avatar berbeda agar identitas tim tetap konsisten.');
       return;
     }
+    pendingMediaQuote = null;
     updateProject(function (item) { item.config.avatarAssignments[team] = avatarId; });
     render();
     notify(avatar.name + ' ditetapkan untuk Team ' + team + '.');
@@ -435,7 +604,11 @@
     }
     if (action === 'save-scene') { saveScene(); return; }
     if (action === 'sync-project') { syncProject(); return; }
-    if (action === 'preview-layout') { previewLayout(); }
+    if (action === 'preview-layout') { previewLayout(); return; }
+    if (action === 'preview-voice') { void previewVoice(button.getAttribute('data-voice-id')); return; }
+    if (action === 'estimate-media') { void estimateMediaGeneration(); return; }
+    if (action === 'confirm-media') { void confirmMediaGeneration(); return; }
+    if (action === 'refresh-media-job') { void refreshMediaJob(button.getAttribute('data-scene-id')); return; }
   }
 
   function handleChange(event) {
@@ -449,6 +622,7 @@
     }
     if (target.matches('[data-voice-role]')) {
       const role = target.getAttribute('data-voice-role');
+      pendingMediaQuote = null;
       updateProject(function (project) { project.config.voiceAssignments[role] = target.value; });
       const project = getProject();
       const match = project ? getMatch(project.matchId) : null;

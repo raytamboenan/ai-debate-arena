@@ -6,6 +6,7 @@ import type {
   CleanupJobPayload,
   JudgeEvaluationBatchJobPayload,
   JudgeEvaluationRetryJobPayload,
+  MediaGenerationJobPayload,
   VideoQueueJobPayload
 } from './queue.js';
 import { videoQueue } from './queue.js';
@@ -13,6 +14,8 @@ import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
 import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
+import { HttpJsonTTSProvider, HttpJsonAvatarProvider } from './providers/media/http-json.js';
+import { MediaGenerationService } from './services/media-generation.js';
 
 const connection = new Redis(config.redisUrl, {
   maxRetriesPerRequest: null,
@@ -26,6 +29,14 @@ const evaluationService = new ResponseEvaluationService(
   config.judgeProfiles,
   new OpenAICompatibleJudgeProvider(config.judgeTimeoutMs),
   { maxBatchCostUsd: config.judgeMaxBatchCostUsd, dailyBudgetUsd: config.judgeDailyBudgetUsd }
+);
+
+const mediaService = new MediaGenerationService(
+  pool, videoQueue, storage, config.mediaTts, config.mediaAvatar,
+  config.mediaVoiceProfiles, config.mediaAvatarProfiles,
+  { maxJobCostUsd: config.mediaMaxJobCostUsd, dailyBudgetUsd: config.mediaDailyBudgetUsd, maxTextChars: config.mediaMaxTextChars },
+  config.mediaTts ? new HttpJsonTTSProvider(config.mediaTts, config.mediaTimeoutMs) : null,
+  config.mediaAvatar ? new HttpJsonAvatarProvider(config.mediaAvatar, config.mediaTimeoutMs) : null
 );
 
 const worker = new Worker<VideoQueueJobPayload>(
@@ -44,6 +55,11 @@ const worker = new Worker<VideoQueueJobPayload>(
       const payload = job.data as JudgeEvaluationRetryJobPayload;
       await evaluationService.processRetry(payload.batchId, payload.ownerId, payload.judgeId);
       return { retried: payload.judgeId };
+    }
+    if (job.name === 'generate-media-assets') {
+      const payload = job.data as MediaGenerationJobPayload;
+      await mediaService.processGeneration(payload.jobId, payload.ownerId);
+      return { generated: payload.jobId };
     }
     throw new Error('Unsupported Video Studio queue job: ' + job.name);
   },
@@ -79,6 +95,11 @@ worker.on('failed', async (job, error) => {
       const payload = job.data as JudgeEvaluationRetryJobPayload;
       if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
         await evaluationService.markQueueFailure(payload.batchId, payload.judgeId, error);
+      }
+    } else if (job.name === 'generate-media-assets') {
+      const payload = job.data as MediaGenerationJobPayload;
+      if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
+        await mediaService.markJobFailure(payload.jobId, error);
       }
     }
   } catch (markError) {
