@@ -187,8 +187,8 @@ export class StudioService {
               COALESCE(s.snapshot->>'topic', 'Untitled debate') AS topic,
               COALESCE(s.snapshot->'teamA'->>'name', 'Team A') AS team_a,
               COALESCE(s.snapshot->'teamB'->>'name', 'Team B') AS team_b,
-              COALESCE((SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(s.snapshot->'turns', '[]'::jsonb)) t
-                        WHERE length(trim(COALESCE(t->>'response', ''))) > 0), 0)::int AS completed_turns
+              COALESCE((SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(s.snapshot->'turns', '[]'::jsonb)) AS turns(turn)
+                        WHERE length(trim(COALESCE(turn->>'response', ''))) > 0), 0)::int AS completed_turns
        FROM video_projects p
        LEFT JOIN match_snapshots s ON s.project_id = p.project_id
        WHERE p.project_id = $1 AND p.owner_id = $2`,
