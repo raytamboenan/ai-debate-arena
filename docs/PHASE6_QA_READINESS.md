@@ -25,14 +25,14 @@
 | Area | Coverage | Status |
 |---|---|---|
 | Existing debate app regression | Existing frontend smoke tests | In CI |
-| Legacy localStorage migration | Phase 6 regression test | Added, awaiting CI |
-| Legacy JSON backup import/export | Phase 6 regression test | Added, awaiting CI |
+| Legacy localStorage migration | Phase 6 regression test | Frontend CI passed |
+| Legacy JSON backup import/export | Phase 6 regression test | Frontend CI passed |
 | Per-response judge context and manual fallback | API/UI tests | Existing coverage |
 | Missing speaker audio/avatar | Renderer preflight test | Existing coverage |
 | Missing moderator narration | Renderer preflight test | Existing coverage |
 | Caption timing and SRT output | Renderer unit test | Existing coverage |
-| Preview scene selection | Renderer unit test | Added, awaiting CI |
-| Final-render lip-sync verification | Renderer unit test and preflight | Added, awaiting CI |
+| Preview scene selection | Renderer unit test | API CI pending |
+| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
