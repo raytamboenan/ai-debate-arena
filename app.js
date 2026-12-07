@@ -17,11 +17,12 @@
   const $ = (id) => document.getElementById(id);
   const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
   const views = ['setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
+  // Must be initialized before loadData(), which may migrate legacy matches.
+  let migrationNeeded = false;
   let data = loadData();
   let activeView = 'setup';
   let activeJudgeIndex = 0;
   let toastTimer = null;
-  let migrationNeeded = false;
 
   function migrateMatch(match) {
     if (!match || typeof match !== 'object') return false;
