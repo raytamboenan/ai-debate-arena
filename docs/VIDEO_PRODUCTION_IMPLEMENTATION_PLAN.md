@@ -235,21 +235,6 @@ This is the target structure, not a claim that these directories already exist. 
 - Added automated renderer tests and a Phase 6 QA readiness log.
 - Production rollout is not approved yet. Judge score-card binding, final verdict binding, listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
 
-**Work**
-1. Test short and long debates, Indonesian and English, empty/failed judge states, and missing avatar/audio assets.
-2. Test old localStorage data and backup import/export migration.
-3. Validate subtitles, speaker assignment, lip-sync, audio mix, camera continuity, and score accuracy.
-4. Run provider cost tests and enforce per-project spending limits.
-5. Test privacy, signed URLs, deletion, quotas, and secret exposure.
-6. Deploy API and renderer separately from GitHub Pages.
-7. Enable Video Studio for a limited pilot before general availability.
-
-**Acceptance**
-- Existing debate functionality passes regression tests.
-- A complete end-to-end video can be produced from a real completed match.
-- No secret appears in browser source or network responses.
-- Render status and failure messages are understandable.
-- User can preview, download, and delete a completed project.
 
 **Rollout rule**
 - Do not enable general availability until the Phase 6 QA readiness log records all release gates as passed.
