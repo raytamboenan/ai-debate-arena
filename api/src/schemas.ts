@@ -9,7 +9,8 @@ const turnSchema = z.object({
   round: z.number().int().min(0).max(1000),
   stage: z.string().min(1).max(160),
   team: z.enum(['A', 'B']),
-  response: z.string().max(100000)
+  response: z.string().max(100000),
+  responseVersion: z.number().int().min(0).optional()
 }).passthrough();
 
 export const matchSnapshotSchema = z.object({
@@ -66,6 +67,41 @@ export const uploadUrlSchema = z.object({
   sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional()
 }).strict();
 
+export const matchTurnParamsSchema = z.object({
+  matchId: z.string().trim().min(1).max(160),
+  turnId: z.string().trim().min(1).max(160)
+});
+
+export const requestEvaluationSchema = z.object({
+  matchSnapshot: matchSnapshotSchema
+}).strict();
+
+const responseJudgeScoresSchema = z.object({
+  logic: z.number().int().min(0).max(20),
+  evidence: z.number().int().min(0).max(20),
+  rebuttal: z.number().int().min(0).max(20),
+  depth: z.number().int().min(0).max(20),
+  clarity: z.number().int().min(0).max(20)
+}).strict();
+
+export const manualEvaluationSchema = z.object({
+  scores: responseJudgeScoresSchema,
+  rationale: z.string().trim().min(8).max(3000)
+}).strict();
+
+export const evaluationBatchParamsSchema = z.object({
+  batchId: z.string().uuid()
+});
+
+export const evaluationJudgeParamsSchema = z.object({
+  batchId: z.string().uuid(),
+  judgeId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/)
+});
+
+export const evaluationQuerySchema = z.object({
+  responseHash: z.string().regex(/^[a-f0-9]{64}$/i).optional()
+});
+
 export const projectIdParamsSchema = z.object({
   projectId: z.string().uuid()
 });
@@ -79,6 +115,8 @@ export const jobIdParamsSchema = z.object({
   jobId: z.string().uuid()
 });
 
+export type MatchSnapshotInput = z.infer<typeof matchSnapshotSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type PatchProjectInput = z.infer<typeof patchProjectSchema>;
 export type UploadUrlInput = z.infer<typeof uploadUrlSchema>;
+export type ManualEvaluationInput = z.infer<typeof manualEvaluationSchema>;

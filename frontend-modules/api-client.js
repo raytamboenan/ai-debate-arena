@@ -103,6 +103,40 @@
     },
     startRender: function (projectId) {
       return request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/render', { method: 'POST' });
-    }
+    },
+
+    getJudgeConfiguration: function () {
+      return request('/api/v1/judge-providers/status');
+    },
+    requestEvaluations: function (matchId, turnId, matchSnapshot, idempotencyKey) {
+      return request('/api/v1/matches/' + encodeURIComponent(matchId) + '/turns/' + encodeURIComponent(turnId) + '/evaluations', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ matchSnapshot: matchSnapshot })
+      });
+    },
+    createManualEvaluation: function (matchId, turnId, matchSnapshot, idempotencyKey) {
+      return request('/api/v1/matches/' + encodeURIComponent(matchId) + '/turns/' + encodeURIComponent(turnId) + '/evaluations/manual', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ matchSnapshot: matchSnapshot })
+      });
+    },
+    getTurnEvaluations: function (matchId, turnId, responseHash) {
+      const query = responseHash ? '?responseHash=' + encodeURIComponent(responseHash) : '';
+      return request('/api/v1/matches/' + encodeURIComponent(matchId) + '/turns/' + encodeURIComponent(turnId) + '/evaluations' + query);
+    },
+    getEvaluationBatch: function (batchId) {
+      return request('/api/v1/evaluation-batches/' + encodeURIComponent(batchId));
+    },
+    retryJudge: function (batchId, judgeId) {
+      return request('/api/v1/evaluation-batches/' + encodeURIComponent(batchId) + '/judges/' + encodeURIComponent(judgeId) + '/retry', { method: 'POST' });
+    },
+    saveManualJudgeEvaluation: function (batchId, judgeId, scores, rationale) {
+      return request('/api/v1/evaluation-batches/' + encodeURIComponent(batchId) + '/judges/' + encodeURIComponent(judgeId) + '/manual', {
+        method: 'PUT',
+        body: JSON.stringify({ scores: scores, rationale: rationale })
+      });
+    },
   });
 })(window, document);

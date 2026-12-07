@@ -3,12 +3,21 @@ import { pool } from './db.js';
 import { redis, videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
+import { ResponseEvaluationService } from './services/evaluations.js';
+import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
 import { buildApp } from './app.js';
 
 async function main() {
   const storage = new PrivateObjectStorage();
   const service = new StudioService(pool, videoQueue, redis, storage);
-  const app = await buildApp({ config, service });
+  const evaluationService = new ResponseEvaluationService(
+    pool,
+    videoQueue,
+    config.judgeProfiles,
+    new OpenAICompatibleJudgeProvider(config.judgeTimeoutMs),
+    { maxBatchCostUsd: config.judgeMaxBatchCostUsd, dailyBudgetUsd: config.judgeDailyBudgetUsd }
+  );
+  const app = await buildApp({ config, service, evaluationService });
 
   app.addHook('onClose', async () => {
     await videoQueue.close();

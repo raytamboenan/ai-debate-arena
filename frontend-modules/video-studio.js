@@ -124,12 +124,20 @@
       return '<option value="' + shot + '"' + (selected === shot ? ' selected' : '') + '>' + escapeHTML(shotLabel(shot)) + '</option>';
     }).join('');
   }
-  function sceneAvailability(scene) {
-    if (scene.availability === 'not-configured') return '<span class="studio-tag studio-tag-amber">Awaiting Phase 3</span>';
+  function sceneAvailability(scene, match) {
+    if (scene.kind === 'judge-reveal') {
+      const sourceTurn = (match.turns || []).find(function (item) { return item.id === scene.sourceTurnId; });
+      const judges = sourceTurn && sourceTurn.judgeEvaluations && Array.isArray(sourceTurn.judgeEvaluations.judges)
+        ? sourceTurn.judgeEvaluations.judges.filter(function (item) { return item.status === 'completed'; })
+        : [];
+      if (judges.length === 5) return '<span class="studio-tag studio-tag-neutral">5 judges ready</span>';
+      if (judges.length > 0) return '<span class="studio-tag studio-tag-amber">' + judges.length + '/5 judges</span>';
+      return '<span class="studio-tag studio-tag-amber">Awaiting response scores</span>';
+    }
     if (scene.availability === 'awaiting-final-jury') return '<span class="studio-tag studio-tag-amber">Awaiting final jury</span>';
     return '<span class="studio-tag studio-tag-neutral">Layout only</span>';
   }
-  function renderSceneList(project) {
+  function renderSceneList(project, match) {
     return project.scenePlan.map(function (scene, index) {
       const active = scene.sceneId === activeSceneId;
       const override = sceneOverride(project, scene);
@@ -137,7 +145,7 @@
       return '<button type="button" class="studio-scene-row' + (active ? ' is-active' : '') + '" data-studio-action="select-scene" data-scene-id="' + escapeHTML(scene.sceneId) + '" aria-pressed="' + active + '">' +
         '<span class="studio-scene-index">' + String(index + 1).padStart(2, '0') + '</span>' +
         '<span class="studio-scene-copy"><strong>' + escapeHTML(scene.title) + '</strong><small>' + escapeHTML(shotLabel(shot)) + ' · ' + (scene.durationMs / 1000).toFixed(1) + 's</small></span>' +
-        sceneAvailability(scene) + '</button>';
+        sceneAvailability(scene, match) + '</button>';
     }).join('');
   }
   function renderAvatarCard(project, avatar) {
@@ -163,7 +171,18 @@
     const label = isJudge ? 'RESPONSE EVALUATION' : isVerdict ? 'FINAL VERDICT' : scene.kind === 'opening' || scene.kind === 'closing' ? 'AI DEBATE ARENA' : 'LIVE DEBATE';
     let content = '';
     if (isJudge) {
-      content = '<div class="studio-preview-judge"><span>FIVE INDEPENDENT JUDGES</span><strong>Response score</strong><div class="studio-preview-score-placeholder">— <small>/ 100</small></div><small>Per-response scoring will be connected in Phase 3.</small></div>';
+      const sourceTurn = match.turns.find(function (item) { return item.id === scene.sourceTurnId; });
+      const responseJudges = sourceTurn && sourceTurn.judgeEvaluations && Array.isArray(sourceTurn.judgeEvaluations.judges)
+        ? sourceTurn.judgeEvaluations.judges.filter(function (item) { return item.status === 'completed'; })
+        : [];
+      const responseAverage = responseJudges.length
+        ? responseJudges.reduce(function (sum, item) { return sum + Number(item.total || 0); }, 0) / responseJudges.length
+        : null;
+      content = '<div class="studio-preview-judge"><span>FIVE INDEPENDENT JUDGES</span><strong>Response score</strong><div class="studio-preview-score-placeholder">' +
+        (responseAverage == null ? '—' : responseAverage.toFixed(1)) + ' <small>/ 100</small></div><small>' +
+        responseJudges.length + '/5 judges completed · ' +
+        (responseJudges.length === 5 ? 'Five-judge average' : 'Incomplete, no missing score fabricated') +
+        '</small></div>';
     } else if (isVerdict) {
       const scoreA = getFinalScore(match, 'A');
       const scoreB = getFinalScore(match, 'B');
@@ -218,7 +237,7 @@
       '<label class="studio-field studio-moderator-field"><span>MODERATOR · VOICE ONLY</span><select data-voice-role="moderator">' + voiceOptions(voices.moderator) + '</select><small>' + escapeHTML(selectedVoiceM ? selectedVoiceM.style : 'Choose a profile') + ' · No avatar</small></label>' +
       '</div><div class="studio-note-inline">Voice profiles are sample settings only. Audio synthesis and voice previews are not connected.</div></section>' +
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">03 / CINEMATIC EDIT</span><h3>Automatic scene plan</h3><p>Generated from the selected match. Select a scene to override its visual treatment.</p></div><span class="studio-tag studio-tag-neutral">' + project.scenePlan.length + ' scenes</span></div>' +
-      '<div class="studio-scene-layout"><div class="studio-scene-list">' + renderSceneList(project) + '</div><div class="studio-scene-editor">' + renderEditor(project, activeScene) + '</div></div>' +
+      '<div class="studio-scene-layout"><div class="studio-scene-list">' + renderSceneList(project, match) + '</div><div class="studio-scene-editor">' + renderEditor(project, activeScene) + '</div></div>' +
       '<p class="studio-footnote">Response text and final scores are read-only here. Editing the source match later will make this project snapshot stale.</p></section>' +
       '</div><aside class="studio-project-aside">' +
       '<section class="studio-panel studio-preview-panel"><div class="studio-panel-heading"><div><span class="eyebrow">04 / PREVIEW MONITOR</span><h3>Scene preview</h3><p>Visual layout preview only.</p></div><span class="studio-live-pill"><i></i> MOCKUP</span></div>' +

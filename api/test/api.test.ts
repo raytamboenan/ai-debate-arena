@@ -26,7 +26,11 @@ const testConfig: AppConfig = {
   s3SecretAccessKey: 'test-secret',
   s3ForcePathStyle: true,
   signedUrlTtlSeconds: 300,
-  maxUploadBytes: 262144000
+  maxUploadBytes: 262144000,
+  judgeProfiles: [],
+  judgeMaxBatchCostUsd: 0,
+  judgeDailyBudgetUsd: 0,
+  judgeTimeoutMs: 45000
 };
 
 function createFakeService() {

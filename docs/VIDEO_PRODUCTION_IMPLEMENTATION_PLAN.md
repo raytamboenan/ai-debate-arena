@@ -123,7 +123,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Not implemented in Phase 2: provider calls, per-response judge execution, TTS, avatar rendering, preview/final MP4 rendering, and automated retention scheduling.
 - Production deployment still requires a trusted identity provider, managed infrastructure, TLS, backups, monitoring, quotas, retention policy, and production secrets.
 
-### Phase 3 — Per-response five-judge evaluation
+### Phase 3 — Per-response five-judge evaluation (provider-neutral engine implemented)
 
 **Repository paths**
 - `api/src/providers/judge/`
@@ -140,6 +140,12 @@ This is the target structure, not a claim that these directories already exist. 
 5. Add pending/completed/failed UI states and retry-one-judge behavior.
 6. Show the five-judge response score after each completed response.
 7. Keep the existing final Team A-vs-Team B jury flow unchanged.
+
+**Implemented foundation**
+- Added an OpenAI-compatible provider adapter and five independently configured server-side judge profiles.
+- Added response context hashing, prior-turn-only context construction, isolated provider prompts, per-judge persistence, BullMQ execution, failed-judge-only retry, manual-entry batches, and cost/quota guards.
+- Added authenticated request/read/retry/manual-entry routes and response-level evaluation cards in the debate transcript.
+- Provider/model selection and credentials remain intentionally unconfigured; automated calls stay disabled until five profiles and positive spending caps are supplied.
 
 **Acceptance**
 - Each response has five traceable judge records or explicit unavailable states.

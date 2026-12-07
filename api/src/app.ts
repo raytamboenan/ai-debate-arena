@@ -12,13 +12,21 @@ import {
   uploadUrlSchema,
   projectIdParamsSchema,
   assetParamsSchema,
-  jobIdParamsSchema
+  jobIdParamsSchema,
+  matchTurnParamsSchema,
+  requestEvaluationSchema,
+  manualEvaluationSchema,
+  evaluationBatchParamsSchema,
+  evaluationJudgeParamsSchema,
+  evaluationQuerySchema
 } from './schemas.js';
 import type { StudioService } from './services.js';
+import type { ResponseEvaluationService } from './services/evaluations.js';
 
 type AppDependencies = {
   config: AppConfig;
   service: StudioService;
+  evaluationService?: ResponseEvaluationService;
 };
 
 function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.infer<S> {
@@ -196,6 +204,78 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   app.post('/api/v1/render-jobs/:jobId/cancel', auth, async (request) => {
     const params = parse(jobIdParamsSchema, request.params);
     return { job: await deps.service.cancelJob(ownerId(request), params.jobId) };
+  });
+
+
+  const evaluations = deps.evaluationService;
+  const requireEvaluations = () => {
+    if (!evaluations) throw new AppError(503, 'JUDGE_EVALUATIONS_UNAVAILABLE', 'Response-level judge evaluations are not configured on this API instance.');
+    return evaluations;
+  };
+
+  app.get('/api/v1/judge-providers/status', auth, async () => ({
+    configuration: requireEvaluations().getConfiguration()
+  }));
+
+  app.post('/api/v1/matches/:matchId/turns/:turnId/evaluations', {
+    ...auth,
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } }
+  }, async (request, reply) => {
+    const params = parse(matchTurnParamsSchema, request.params);
+    const input = parse(requestEvaluationSchema, request.body);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+      throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header between 8 and 128 characters.');
+    }
+    const batch = await requireEvaluations().requestEvaluations(
+      ownerId(request), params.matchId, params.turnId, input.matchSnapshot, key
+    );
+    reply.code(202);
+    return { batch };
+  });
+
+  app.post('/api/v1/matches/:matchId/turns/:turnId/evaluations/manual', auth, async (request, reply) => {
+    const params = parse(matchTurnParamsSchema, request.params);
+    const input = parse(requestEvaluationSchema, request.body);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+      throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header between 8 and 128 characters.');
+    }
+    const batch = await requireEvaluations().createManualBatch(
+      ownerId(request), params.matchId, params.turnId, input.matchSnapshot, key
+    );
+    reply.code(201);
+    return { batch };
+  });
+
+  app.get('/api/v1/matches/:matchId/turns/:turnId/evaluations', auth, async (request) => {
+    const params = parse(matchTurnParamsSchema, request.params);
+    const query = parse(evaluationQuerySchema, request.query);
+    const batch = await requireEvaluations().getLatestForTurn(
+      ownerId(request), params.matchId, params.turnId, query.responseHash
+    );
+    return { batch };
+  });
+
+  app.get('/api/v1/evaluation-batches/:batchId', auth, async (request) => {
+    const params = parse(evaluationBatchParamsSchema, request.params);
+    return { batch: await requireEvaluations().getBatch(ownerId(request), params.batchId) };
+  });
+
+  app.post('/api/v1/evaluation-batches/:batchId/judges/:judgeId/retry', auth, async (request, reply) => {
+    const params = parse(evaluationJudgeParamsSchema, request.params);
+    const batch = await requireEvaluations().retryJudge(ownerId(request), params.batchId, params.judgeId);
+    reply.code(202);
+    return { batch };
+  });
+
+  app.put('/api/v1/evaluation-batches/:batchId/judges/:judgeId/manual', auth, async (request) => {
+    const params = parse(evaluationJudgeParamsSchema, request.params);
+    const input = parse(manualEvaluationSchema, request.body);
+    const batch = await requireEvaluations().saveManualEvaluation(
+      ownerId(request), params.batchId, params.judgeId, input.scores, input.rationale
+    );
+    return { batch };
   });
 
   await app.ready();

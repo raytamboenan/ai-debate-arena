@@ -6,7 +6,7 @@ import { AppError } from './errors.js';
 import { sha256Json } from './hash.js';
 import { config } from './config.js';
 import type { CreateProjectInput, PatchProjectInput, UploadUrlInput } from './schemas.js';
-import type { CleanupJobPayload } from './queue.js';
+import type { CleanupJobPayload, VideoQueueJobPayload } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 
 type ProjectRow = {
@@ -86,7 +86,7 @@ function jobDto(row: JobRow) {
 export class StudioService {
   constructor(
     private readonly pool: Pool,
-    private readonly queue: Queue<CleanupJobPayload> | null,
+    private readonly queue: Queue<VideoQueueJobPayload> | null,
     private readonly redis: Redis,
     private readonly storage: PrivateObjectStorage
   ) {}
