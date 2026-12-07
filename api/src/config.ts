@@ -17,8 +17,8 @@ const envSchema = z.object({
   S3_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().min(1),
-  S3_ACCESS_KEY_ID: z.string().min(1),
-  S3_SECRET_ACCESS_KEY: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   S3_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
   MAX_UPLOAD_BYTES: z.coerce.number().int().min(1024).max(1073741824).default(262144000)
@@ -32,6 +32,10 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+
+if (Boolean(env.S3_ACCESS_KEY_ID) !== Boolean(env.S3_SECRET_ACCESS_KEY)) {
+  throw new Error('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be provided together.');
+}
 
 if (env.NODE_ENV === 'production') {
   if (!env.DATABASE_SSL) throw new Error('DATABASE_SSL=true is required in production.');
