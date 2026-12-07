@@ -76,3 +76,32 @@ test('final render requires verified lip-sync while preview can disclose an unve
   assets[0]!.lipSyncStatus = 'verified';
   assert.doesNotThrow(() => validateRenderInput({ preview: false, scenes, assets }));
 });
+
+test('caption pipeline preserves Indonesian and English provider text', () => {
+  const cues = buildCaptionCues([
+    { text: 'Selamat', startMs: 0, endMs: 240 },
+    { text: 'datang', startMs: 250, endMs: 480 },
+    { text: 'di', startMs: 490, endMs: 580 },
+    { text: 'Arena.', startMs: 590, endMs: 900 },
+    { text: 'Welcome', startMs: 1100, endMs: 1400 },
+    { text: 'back!', startMs: 1410, endMs: 1700 }
+  ]);
+  const srt = toSrt(cues);
+  assert.match(srt, /Selamat datang di Arena\./);
+  assert.match(srt, /Welcome back!/);
+});
+
+test('renderer accepts short timelines and rejects timelines beyond the long-debate scene cap', () => {
+  const short = [{ sceneId: 'short-1', kind: 'judge-reveal', durationMs: 1000 }];
+  assert.doesNotThrow(() => validateRenderInput({ preview: true, scenes: short, assets: [] }));
+
+  const long = Array.from({ length: 1000 }, (_, index) => ({
+    sceneId: 'long-' + index, kind: 'judge-reveal', durationMs: 1000
+  }));
+  assert.doesNotThrow(() => validateRenderInput({ preview: false, scenes: long, assets: [] }));
+  assert.throws(() => validateRenderInput({
+    preview: false,
+    scenes: [...long, { sceneId: 'overflow', kind: 'judge-reveal', durationMs: 1000 }],
+    assets: []
+  }), /exceeds the allowed scene count/);
+});
