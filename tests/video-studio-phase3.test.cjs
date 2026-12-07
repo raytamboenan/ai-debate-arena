@@ -70,6 +70,6 @@ test('incomplete evaluation does not fabricate a five-judge average', () => {
       judges: [{ judgeId: 'manual-judge-1', source: 'manual', status: 'completed', total: 90 }]
     }
   });
-  assert.match(html, /1\/5 juri selesai/);
+  assert.match(html, /Rata-rata sementara \(1\/5\): 90\.0\/100/);
   assert.match(html, /Rata-rata sementara/);
 });
