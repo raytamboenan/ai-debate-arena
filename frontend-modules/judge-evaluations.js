@@ -68,7 +68,10 @@
   function makeIdempotencyKey(match, turn, mode) {
     const matchPart = String(match.id || 'match').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28);
     const turnPart = String(turn.id || 'turn').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 28);
-    return 'ada-' + mode + '-' + matchPart + '-' + turnPart + '-v' + Number(turn.responseVersion || 1);
+    const nonce = window.crypto && typeof window.crypto.randomUUID === 'function'
+      ? window.crypto.randomUUID().slice(0, 12)
+      : String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8);
+    return 'ada-' + mode + '-' + matchPart + '-' + turnPart + '-v' + Number(turn.responseVersion || 1) + '-' + nonce;
   }
 
   function statusLabel(status) {

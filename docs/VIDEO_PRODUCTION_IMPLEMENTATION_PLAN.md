@@ -127,9 +127,11 @@ This is the target structure, not a claim that these directories already exist. 
 
 **Repository paths**
 - `api/src/providers/judge/`
-- `api/src/services/evaluations/`
-- `api/src/routes/`
+- `api/src/services/evaluations.ts`
+- `api/src/app.ts`
+- `frontend-modules/judge-evaluations.js`
 - `frontend-modules/video-studio.js`
+- `app.js`
 - existing debate turn UI integration
 
 **Work**

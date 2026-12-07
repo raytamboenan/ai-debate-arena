@@ -96,12 +96,15 @@ export class ResponseEvaluationService {
       modelVersion: profile.modelVersion, estimatedCostUsd: profile.estimatedCostUsd
     }));
     const uniqueIds = new Set(profiles.map((profile) => profile.judgeId));
+    const estimatedBatchCostUsd = profiles.reduce((sum, profile) => sum + profile.estimatedCostUsd, 0);
     return {
       automatedEnabled: profiles.length === 5 && uniqueIds.size === 5 &&
         profiles.every((profile) => profile.provider === 'openai-compatible') &&
-        this.limits.maxBatchCostUsd > 0 && this.limits.dailyBudgetUsd > 0,
+        this.limits.maxBatchCostUsd > 0 && this.limits.dailyBudgetUsd > 0 &&
+        estimatedBatchCostUsd <= this.limits.maxBatchCostUsd,
       configuredCount: profiles.length,
       requiredCount: 5,
+      estimatedBatchCostUsd,
       maxBatchCostUsd: this.limits.maxBatchCostUsd,
       dailyBudgetUsd: this.limits.dailyBudgetUsd,
       profiles
@@ -324,14 +327,17 @@ export class ResponseEvaluationService {
       if (Number(usage.rows[0]?.spent || 0) + profile.estimatedCostUsd > this.limits.dailyBudgetUsd) {
         throw new AppError(429, 'JUDGE_DAILY_BUDGET_EXCEEDED', 'Retrying this judge would exceed the configured daily spending budget.');
       }
+      const claimed = await client.query<{ evaluation_id: string }>(
+        "UPDATE judge_evaluations SET status = 'pending', error_message = NULL, updated_at = NOW() WHERE evaluation_id = $1 AND owner_id = $2 AND status IN ('failed', 'unavailable') RETURNING evaluation_id",
+        [evaluation.evaluation_id, ownerId]
+      );
+      if (!claimed.rowCount) {
+        throw new AppError(409, 'JUDGE_NOT_RETRYABLE', 'This judge was already retried or its state changed.');
+      }
       await client.query(
         "INSERT INTO provider_usage (owner_id, evaluation_batch_id, evaluation_id, provider, model, operation, asset_hash, estimated_cost, currency, status, metadata) VALUES ($1, $2, $3, $4, $5, 'judge_response', $6, $7, 'USD', 'estimated', $8::jsonb)",
         [ownerId, batchId, evaluation.evaluation_id, profile.provider, profile.model, batch.response_hash.trim(),
           profile.estimatedCostUsd, JSON.stringify({ judgeId: profile.judgeId, modelVersion: profile.modelVersion, retry: true })]
-      );
-      await client.query(
-        "UPDATE judge_evaluations SET status = 'pending', error_message = NULL, updated_at = NOW() WHERE evaluation_id = $1 AND owner_id = $2",
-        [evaluation.evaluation_id, ownerId]
       );
       await client.query(
         "UPDATE judge_evaluation_batches SET status = 'queued', estimated_cost_usd = estimated_cost_usd + $2, updated_at = NOW() WHERE batch_id = $1 AND owner_id = $3",
@@ -450,31 +456,46 @@ export class ResponseEvaluationService {
   }
 
   private async updateBatchStatus(batchId: string) {
-    const batchResult = await this.pool.query<{ mode: string }>(
-      'SELECT mode FROM judge_evaluation_batches WHERE batch_id = $1', [batchId]
-    );
-    const mode = batchResult.rows[0]?.mode;
-    if (!mode) return;
-    const counts = await this.pool.query<{
-      total: string; completed: string; failed: string; unavailable: string; pending: string; running: string;
-    }>(
-      "SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE status = 'completed')::text AS completed, COUNT(*) FILTER (WHERE status = 'failed')::text AS failed, COUNT(*) FILTER (WHERE status = 'unavailable')::text AS unavailable, COUNT(*) FILTER (WHERE status = 'pending')::text AS pending, COUNT(*) FILTER (WHERE status = 'running')::text AS running FROM judge_evaluations WHERE batch_id = $1",
-      [batchId]
-    );
-    const count = counts.rows[0];
-    if (!count) return;
-    const total = Number(count.total);
-    const completed = Number(count.completed);
-    const failed = Number(count.failed) + Number(count.unavailable);
-    const remaining = Number(count.pending) + Number(count.running);
-    let status = 'failed';
-    if (mode === 'manual') status = completed === 5 ? 'completed' : 'needs_manual';
-    else if (remaining > 0) status = Number(count.running) > 0 ? 'running' : 'queued';
-    else if (completed === total && total === 5) status = 'completed';
-    else if (completed > 0 || failed > 0) status = completed > 0 ? 'partial' : 'failed';
-    await this.pool.query('UPDATE judge_evaluation_batches SET status = $2, updated_at = NOW() WHERE batch_id = $1', [batchId, status]);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const batchResult = await client.query<{ mode: string }>(
+        'SELECT mode FROM judge_evaluation_batches WHERE batch_id = $1 FOR UPDATE', [batchId]
+      );
+      const mode = batchResult.rows[0]?.mode;
+      if (!mode) {
+        await client.query('COMMIT');
+        return;
+      }
+      const counts = await client.query<{
+        total: string; completed: string; failed: string; unavailable: string; pending: string; running: string;
+      }>(
+        "SELECT COUNT(*)::text AS total, COUNT(*) FILTER (WHERE status = 'completed')::text AS completed, COUNT(*) FILTER (WHERE status = 'failed')::text AS failed, COUNT(*) FILTER (WHERE status = 'unavailable')::text AS unavailable, COUNT(*) FILTER (WHERE status = 'pending')::text AS pending, COUNT(*) FILTER (WHERE status = 'running')::text AS running FROM judge_evaluations WHERE batch_id = $1",
+        [batchId]
+      );
+      const count = counts.rows[0];
+      if (!count) {
+        await client.query('COMMIT');
+        return;
+      }
+      const total = Number(count.total);
+      const completed = Number(count.completed);
+      const failed = Number(count.failed) + Number(count.unavailable);
+      const remaining = Number(count.pending) + Number(count.running);
+      let status = 'failed';
+      if (mode === 'manual') status = completed === 5 ? 'completed' : 'needs_manual';
+      else if (remaining > 0) status = Number(count.running) > 0 ? 'running' : 'queued';
+      else if (completed === total && total === 5) status = 'completed';
+      else if (completed > 0 || failed > 0) status = completed > 0 ? 'partial' : 'failed';
+      await client.query('UPDATE judge_evaluation_batches SET status = $2, updated_at = NOW() WHERE batch_id = $1', [batchId, status]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
-
   async markQueueFailure(batchId: string, judgeId: string | null, error: Error) {
     const message = error.message.slice(0, 1000);
     if (judgeId) {
