@@ -113,7 +113,7 @@
     return '<button type="button" class="studio-voice-preview" data-studio-action="preview-voice" data-voice-id="' +
       escapeHTML(voice ? voice.id : '') + '" data-voice-role="' + role + '"' + (ready ? '' : ' disabled') +
       ' title="' + (ready ? 'Generate and play a short provider voice sample' : 'A configured TTS provider and approved voice profile are required') +
-      '">▶ Preview voice</button>';
+      '">Play voice preview</button>';
   }
   function matchStatus(match) {
     if (match.status === 'completed') return 'Completed';
@@ -260,7 +260,7 @@
       '<div class="studio-editor-note">Scene timing is generated automatically. Fine-grained trim controls will follow after the render engine is connected.</div>' +
       '<button type="button" class="button button-primary" data-studio-action="save-scene">Save scene override</button></div>';
   }
-  function mediaPayloadForScene(scene) {
+    function mediaPayloadForScene(scene) {
     if (!scene) return null;
     if (scene.kind === 'speaker' && (scene.speakerTeam === 'A' || scene.speakerTeam === 'B')) {
       return { role: scene.speakerTeam, turnId: scene.sourceTurnId, speakingRate: 1 };
@@ -290,7 +290,98 @@
     else status = payload.role === 'moderator'
       ? 'Moderator narration is voice-only. No moderator avatar will be generated.'
       : 'The selected team voice reads only its own response and its assigned avatar speaks that audio.';
-    const quoteMarkup = quote ? '<div class="studio-media-quote"><strong>Estimated cost: 
+    const quoteMarkup = quote
+      ? '<div class="studio-media-quote"><strong>Estimated media cost: ' + Number(quote.estimate.estimatedCostUsd || 0).toFixed(4) + ' USD</strong><span>' +
+        (quote.estimate.cache && quote.estimate.cache.voiceAudio ? 'Voice audio cached' : 'Voice audio generation') + ' · ' +
+        (payload.role === 'moderator' ? 'Moderator voice only' : (quote.estimate.cache && quote.estimate.cache.avatarVideo ? 'Avatar clip cached' : 'Avatar speaking clip generation')) +
+        '</span><button type="button" class="button button-primary button-full" data-studio-action="confirm-media">Confirm cost and generate</button></div>'
+      : '';
+    const jobMarkup = job
+      ? '<div class="studio-media-job"><strong>Generation job · ' + escapeHTML(job.status || 'queued') + '</strong>' +
+        (job.result
+          ? '<span>Voice asset: ' + escapeHTML(job.result.voiceAssetId || '—') + (job.result.avatarAssetId ? ' · Avatar asset: ' + escapeHTML(job.result.avatarAssetId) : ' · Voice-only') +
+            (job.result.lipSyncStatus ? ' · Lip-sync: ' + escapeHTML(job.result.lipSyncStatus) : '') + '</span>'
+          : '<span>Job ID: ' + escapeHTML(job.jobId) + '</span>') +
+        '<button type="button" class="button button-small button-secondary" data-studio-action="refresh-media-job" data-scene-id="' + escapeHTML(scene.sceneId) + '">Refresh job status</button></div>'
+      : '';
+    return '<div class="studio-media-generation"><div class="studio-media-generation-head"><strong>Phase 4 · Generate media assets</strong><span>' +
+      (payload.role === 'moderator' ? 'VOICE ONLY' : 'VOICE + AVATAR') + '</span></div><p>' + escapeHTML(status) + '</p>' +
+      '<button type="button" class="button button-secondary button-full" data-studio-action="estimate-media" ' + (canEstimate ? '' : 'disabled') + '>Estimate generation cost</button>' +
+      quoteMarkup + jobMarkup + '</div>';
+  }
+  async function previewVoice(voiceId) {
+    if (!API || !API.isReady()) { notify('Hubungkan backend dan identity provider untuk mencoba suara.'); return; }
+    try {
+      const result = await API.previewVoice(voiceId);
+      const preview = result.preview;
+      const audio = new window.Audio('data:' + preview.contentType + ';base64,' + preview.audioBase64);
+      await audio.play();
+      notify('Memutar sampel suara provider. Durasi ' + (preview.durationMs / 1000).toFixed(1) + ' detik.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Voice preview gagal dibuat.');
+    }
+  }
+  async function estimateMediaGeneration() {
+    const project = getProject();
+    const match = project ? getMatch(project.matchId) : null;
+    const scene = project && project.scenePlan.find(function (item) { return item.sceneId === activeSceneId; });
+    const payload = mediaPayloadForScene(scene);
+    if (!project || !match || !scene || !payload) return;
+    if (!project.backendProjectId) { notify('Sinkronkan project ke backend terlebih dahulu.'); return; }
+    try {
+      const result = await API.estimateMediaGeneration(project.backendProjectId, payload);
+      pendingMediaQuote = { projectId: project.projectId, sceneId: scene.sceneId, payload, estimate: result.estimate };
+      render();
+      notify('Estimasi media siap. Belum ada provider yang dipanggil.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Estimasi media gagal.');
+    }
+  }
+  async function confirmMediaGeneration() {
+    const project = getProject();
+    if (!project || !pendingMediaQuote || pendingMediaQuote.projectId !== project.projectId) return;
+    const quote = pendingMediaQuote;
+    try {
+      const result = await API.generateMedia(
+        project.backendProjectId,
+        quote.payload,
+        quote.estimate.estimatedCostUsd,
+        'ada-media-' + project.projectId.slice(-24) + '-' + quote.sceneId.slice(-24) + '-' + Schema.makeId('req').slice(-16)
+      );
+      updateProject(function (item) {
+        item.mediaJobs = item.mediaJobs || {};
+        item.mediaJobs[quote.sceneId] = {
+          jobId: result.job.jobId,
+          status: result.job.status,
+          estimatedCostUsd: result.job.estimatedCostUsd,
+          requestedAt: new Date().toISOString()
+        };
+      });
+      pendingMediaQuote = null;
+      render();
+      notify('Media generation masuk antrean. Audio dan avatar akan disimpan di private storage.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Media generation tidak dapat dimulai.');
+    }
+  }
+  async function refreshMediaJob(sceneId) {
+    const project = getProject();
+    const job = project && project.mediaJobs && project.mediaJobs[sceneId];
+    if (!project || !job || !job.jobId) return;
+    try {
+      const result = await API.getJob(job.jobId);
+      updateProject(function (item) {
+        item.mediaJobs = item.mediaJobs || {};
+        item.mediaJobs[sceneId] = Object.assign({}, item.mediaJobs[sceneId] || {}, result.job);
+      });
+      render();
+      notify('Status media job diperbarui: ' + result.job.status + '.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Status media job gagal dimuat.');
+    }
+  }
+
+function renderProject(project, match) {
     const activeScene = project.scenePlan.find(function (scene) { return scene.sceneId === activeSceneId; }) || project.scenePlan[0] || null;
     if (activeScene && !activeSceneId) activeSceneId = activeScene.sceneId;
     const a = avatarForTeam(project, 'A');
@@ -532,360 +623,6 @@
     if (target.matches('[data-voice-role]')) {
       const role = target.getAttribute('data-voice-role');
       pendingMediaQuote = null;
-      updateProject(function (project) { project.config.voiceAssignments[role] = target.value; });
-      const project = getProject();
-      const match = project ? getMatch(project.matchId) : null;
-      if (project && match) render();
-      notify('Voice profile disimpan sebagai pengaturan draft. Belum ada audio yang dibuat.');
-      return;
-    }
-    if (target.matches('[data-config-setting="captions"]')) {
-      updateProject(function (project) { project.config.captions.enabled = target.checked; });
-      render();
-      return;
-    }
-    if (target.matches('[data-config-setting="musicLevel"]')) {
-      updateProject(function (project) { project.config.music.level = Number(target.value); });
-      const output = $('#studio-music-value');
-      if (output) output.textContent = target.value + '%';
-      render();
-    }
-  }
-
-  function init() {
-    const root = document.getElementById(rootId);
-    if (root) {
-      root.addEventListener('click', handleClick);
-      root.addEventListener('change', handleChange);
-    }
-  }
-
-  window.ADAVideoStudio = Object.freeze({ render: render, init: init });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
-})(window, document);
- +
-      Number(quote.estimate.estimatedCostUsd || 0).toFixed(4) + ' USD</strong><span>' +
-      (quote.estimate.cache && quote.estimate.cache.voiceAudio ? 'Voice audio cached' : 'Voice audio generation') + ' · ' +
-      (payload.role === 'moderator' ? 'Moderator voice only' : (quote.estimate.cache && quote.estimate.cache.avatarVideo ? 'Avatar clip cached' : 'Avatar speaking clip generation')) +
-      '</span><button type="button" class="button button-primary button-full" data-studio-action="confirm-media">Confirm cost and generate</button></div>' : '';
-    const jobMarkup = job ? '<div class="studio-media-job"><strong>Generation job · ' + escapeHTML(job.status || 'queued') + '</strong>' +
-      (job.result ? '<span>Voice asset: ' + escapeHTML(job.result.voiceAssetId || '—') + (job.result.avatarAssetId ? ' · Avatar asset: ' + escapeHTML(job.result.avatarAssetId) : ' · Voice-only') +
-        (job.result.lipSyncStatus ? ' · Lip-sync: ' + escapeHTML(job.result.lipSyncStatus) : '') + '</span>' :
-        '<span>Job ID: ' + escapeHTML(job.jobId) + '</span>') +
-      '<button type="button" class="button button-small button-secondary" data-studio-action="refresh-media-job" data-scene-id="' + escapeHTML(scene.sceneId) + '">Refresh job status</button></div>' : '';
-    return '<div class="studio-media-generation"><div class="studio-media-generation-head"><strong>Phase 4 · Generate media assets</strong><span>' +
-      (payload.role === 'moderator' ? 'VOICE ONLY' : 'VOICE + AVATAR') + '</span></div><p>' + escapeHTML(status) + '</p>' +
-      '<button type="button" class="button button-secondary button-full" data-studio-action="estimate-media" ' + (canEstimate ? '' : 'disabled') + '>Estimate generation cost</button>' +
-      quoteMarkup + jobMarkup + '</div>';
-  }
-  async function previewVoice(voiceId) {
-    if (!API || !API.isReady()) { notify('Hubungkan backend dan identity provider untuk mencoba suara.'); return; }
-    try {
-      const result = await API.previewVoice(voiceId);
-      const preview = result.preview;
-      const audio = new window.Audio('data:' + preview.contentType + ';base64,' + preview.audioBase64);
-      await audio.play();
-      notify('Memutar sampel suara provider. Durasi ' + (preview.durationMs / 1000).toFixed(1) + ' detik.');
-    } catch (error) {
-      notify(error && error.message ? error.message : 'Voice preview gagal dibuat.');
-    }
-  }
-  async function estimateMediaGeneration() {
-    const project = getProject();
-    const match = project ? getMatch(project.matchId) : null;
-    const scene = project && project.scenePlan.find(function (item) { return item.sceneId === activeSceneId; });
-    const payload = mediaPayloadForScene(scene);
-    if (!project || !match || !scene || !payload) return;
-    if (!project.backendProjectId) { notify('Sinkronkan project ke backend terlebih dahulu.'); return; }
-    try {
-      const result = await API.estimateMediaGeneration(project.backendProjectId, payload);
-      pendingMediaQuote = { projectId: project.projectId, sceneId: scene.sceneId, payload, estimate: result.estimate };
-      render();
-      notify('Estimasi media siap. Belum ada provider yang dipanggil.');
-    } catch (error) {
-      notify(error && error.message ? error.message : 'Estimasi media gagal.');
-    }
-  }
-  async function confirmMediaGeneration() {
-    const project = getProject();
-    if (!project || !pendingMediaQuote || pendingMediaQuote.projectId !== project.projectId) return;
-    const quote = pendingMediaQuote;
-    try {
-      const result = await API.generateMedia(
-        project.backendProjectId,
-        quote.payload,
-        quote.estimate.estimatedCostUsd,
-        'ada-media-' + project.projectId.slice(-24) + '-' + quote.sceneId.slice(-24) + '-' + Schema.makeId('req').slice(-16)
-      );
-      updateProject(function (item) {
-        item.mediaJobs = item.mediaJobs || {};
-        item.mediaJobs[quote.sceneId] = {
-          jobId: result.job.jobId,
-          status: result.job.status,
-          estimatedCostUsd: result.job.estimatedCostUsd,
-          requestedAt: new Date().toISOString()
-        };
-      });
-      pendingMediaQuote = null;
-      render();
-      notify('Media generation masuk antrean. Audio dan avatar akan disimpan di private storage.');
-    } catch (error) {
-      notify(error && error.message ? error.message : 'Media generation tidak dapat dimulai.');
-    }
-  }
-  async function refreshMediaJob(sceneId) {
-    const project = getProject();
-    const job = project && project.mediaJobs && project.mediaJobs[sceneId];
-    if (!project || !job || !job.jobId) return;
-    try {
-      const result = await API.getJob(job.jobId);
-      updateProject(function (item) {
-        item.mediaJobs = item.mediaJobs || {};
-        item.mediaJobs[sceneId] = Object.assign({}, item.mediaJobs[sceneId] || {}, result.job);
-      });
-      render();
-      notify('Status media job diperbarui: ' + result.job.status + '.');
-    } catch (error) {
-      notify(error && error.message ? error.message : 'Status media job gagal dimuat.');
-    }
-  }
-
-  function renderProject(project, match) {
-    const activeScene = project.scenePlan.find(function (scene) { return scene.sceneId === activeSceneId; }) || project.scenePlan[0] || null;
-    if (activeScene && !activeSceneId) activeSceneId = activeScene.sceneId;
-    const a = avatarForTeam(project, 'A');
-    const b = avatarForTeam(project, 'B');
-    const voices = project.config.voiceAssignments;
-    const selectedVoiceA = findVoice(voices.A);
-    const selectedVoiceB = findVoice(voices.B);
-    const selectedVoiceM = findVoice(voices.moderator);
-    return '<div class="studio-project-head"><div><div class="eyebrow">VIDEO PROJECT / ' + escapeHTML(project.projectId.slice(-8).toUpperCase()) + '</div><h3>' + escapeHTML(project.matchSummary.topic) + '</h3><p>' + escapeHTML(project.matchSummary.teamA) + ' vs ' + escapeHTML(project.matchSummary.teamB) + ' · ' + project.matchSummary.completedTurns + ' completed responses</p></div><span class="studio-tag studio-tag-amber">' + (project.backendSyncState === 'syncing' ? 'SYNCING' : project.backendSyncState === 'pending' ? 'SYNC PENDING' : project.backendProjectId && project.backendSyncState === 'synced' ? 'BACKEND SYNCED' : 'DRAFT · LOCAL ONLY') + '</span></div>' +
-      '<div class="studio-project-grid">' +
-      '<div class="studio-project-main">' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">01 / AVATAR LIBRARY</span><h3>Choose your competitors</h3><p>Assign one consistent avatar to each team.</p></div><span class="studio-tag studio-tag-neutral">' + allAvatars().length + ' catalog profiles</span></div>' +
-      '<div class="studio-assignment-strip"><span>TEAM A <b>' + escapeHTML(a ? a.name : 'Not assigned') + '</b></span><span>TEAM B <b>' + escapeHTML(b ? b.name : 'Not assigned') + '</b></span></div>' +
-      '<div class="studio-avatar-grid">' + allAvatars().map(function (avatar) { return renderAvatarCard(project, avatar); }).join('') + '</div>' +
-      '<p class="studio-footnote">Only backend catalog entries explicitly marked as commercially approved can be generated. Local sample silhouettes are illustrative and are not licensed provider assets.</p></section>' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">02 / VOICE DIRECTION</span><h3>Voice profiles</h3><p>Separate voice identity for both teams and the moderator.</p></div><span class="studio-tag studio-tag-neutral">3 roles</span></div>' +
-      '<div class="studio-voice-grid">' +
-      '<div class="studio-field"><label><span>TEAM A · ' + escapeHTML(match.teamA.name) + '</span><select data-voice-role="A">' + voiceOptions(voices.A, 'team') + '</select></label><small>' + escapeHTML(selectedVoiceA ? selectedVoiceA.style : 'Choose a profile') + '</small>' + voicePreviewButton(selectedVoiceA, 'A') + '</div>' +
-      '<div class="studio-field"><label><span>TEAM B · ' + escapeHTML(match.teamB.name) + '</span><select data-voice-role="B">' + voiceOptions(voices.B, 'team') + '</select></label><small>' + escapeHTML(selectedVoiceB ? selectedVoiceB.style : 'Choose a profile') + '</small>' + voicePreviewButton(selectedVoiceB, 'B') + '</div>' +
-      '<div class="studio-field studio-moderator-field"><label><span>MODERATOR · VOICE ONLY</span><select data-voice-role="moderator">' + voiceOptions(voices.moderator, 'moderator') + '</select></label><small>' + escapeHTML(selectedVoiceM ? selectedVoiceM.style : 'Choose a profile') + ' · No avatar</small>' + voicePreviewButton(selectedVoiceM, 'moderator') + '</div>' +
-      '</div><div class="studio-note-inline">Sample profiles are illustrative. Provider-backed voice previews use a short catalog sample, never a debate transcript. Voice and avatar providers are configured server-side.</div></section>' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">03 / CINEMATIC EDIT</span><h3>Automatic scene plan</h3><p>Generated from the selected match. Select a scene to override its visual treatment.</p></div><span class="studio-tag studio-tag-neutral">' + project.scenePlan.length + ' scenes</span></div>' +
-      '<div class="studio-scene-layout"><div class="studio-scene-list">' + renderSceneList(project, match) + '</div><div class="studio-scene-editor">' + renderEditor(project, activeScene) + '</div></div>' +
-      '<p class="studio-footnote">Response text and final scores are read-only here. Editing the source match later will make this project snapshot stale.</p></section>' +
-      '</div><aside class="studio-project-aside">' +
-      '<section class="studio-panel studio-preview-panel"><div class="studio-panel-heading"><div><span class="eyebrow">04 / PREVIEW MONITOR</span><h3>Scene preview</h3><p>Visual layout preview only.</p></div><span class="studio-live-pill"><i></i> MOCKUP</span></div>' +
-      '<div id="studio-preview-frame">' + renderPreview(project, match, activeScene) + '</div>' +
-      '<button type="button" class="button button-secondary button-full" data-studio-action="preview-layout">Preview selected scene</button>' + renderMediaGenerationControls(project, activeScene) + '</section>' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">05 / DELIVERY</span><h3>Output profile</h3><p>Master export target.</p></div></div>' +
-      '<div class="studio-output-spec"><div><span>FORMAT</span><b>MP4 · H.264</b></div><div><span>RESOLUTION</span><b>1920 × 1080</b></div><div><span>FRAME RATE</span><b>30 FPS</b></div><div><span>AUDIO</span><b>AAC · 48 kHz</b></div></div>' +
-      '<label class="studio-toggle studio-caption-toggle"><input type="checkbox" data-config-setting="captions" ' + (project.config.captions.enabled ? 'checked' : '') + '><span>Burn in subtitles</span></label>' +
-      '<label class="studio-field studio-music-field"><span>BACKGROUND MUSIC LEVEL <b id="studio-music-value">' + project.config.music.level + '%</b></span><input type="range" min="0" max="35" step="1" value="' + project.config.music.level + '" data-config-setting="musicLevel"></label>' +
-      '<div class="studio-cost-note"><strong>Backend connection</strong><span>' + (API && API.isReady() ? 'Authenticated API is configured. Sync sends only this selected match snapshot.' : API && API.isConfigured() ? 'API URL configured; identity provider is not connected.' : 'API URL and identity provider are not configured.') + '</span></div>' +
-      '<button type="button" class="button button-secondary button-full" data-studio-action="sync-project" ' + (API && API.isReady() ? '' : 'disabled') + '>' + (project.backendProjectId ? 'Sync project settings' : 'Sync selected match to backend') + '</button>' +
-      '<button type="button" class="button button-primary button-full" disabled title="Available after Phase 5 renderer integration">Render final video <span>↗</span></button>' +
-      '<button type="button" class="button button-ghost button-full" disabled title="Available after Phase 5 renderer integration">Generate preview render</button>' +
-      '</section>' +
-      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>Not connected</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 5</b></div></section>' +
-      '</aside></div>';
-  }
-  function render() {
-    const root = document.getElementById(rootId);
-    if (!root) return;
-    const matches = readMatches();
-    const store = readProjects();
-    let project = store.projects.find(function (item) { return item.projectId === activeProjectId; }) || null;
-    if (project) activeMatchId = project.matchId;
-    if (!activeMatchId || !matches.some(function (item) { return item.id === activeMatchId; })) {
-      activeMatchId = matches.length ? matches[0].id : null;
-    }
-    const match = getMatch(activeMatchId);
-    const projectList = store.projects.slice().sort(function (a, b) {
-      return new Date(b.updatedAt) - new Date(a.updatedAt);
-    });
-    const matchOptions = matches.map(function (item) {
-      return '<option value="' + escapeHTML(item.id) + '"' + (item.id === activeMatchId ? ' selected' : '') + '>' +
-        escapeHTML(item.topic || 'Untitled debate') + ' · ' + escapeHTML(matchStatus(item)) + '</option>';
-    }).join('');
-    const projectOptions = projectList.map(function (item) {
-      return '<button type="button" class="studio-draft-row' + (item.projectId === activeProjectId ? ' is-active' : '') + '" data-studio-action="open-project" data-project-id="' + escapeHTML(item.projectId) + '"><strong>' + escapeHTML(item.matchSummary.topic) + '</strong><small>' + escapeHTML(item.status.toUpperCase()) + ' · ' + new Date(item.updatedAt).toLocaleDateString('id-ID') + '</small></button>';
-    }).join('');
-    root.innerHTML = '<div class="studio-shell">' +
-      '<div class="studio-heading"><div><div class="eyebrow">VIDEO PRODUCTION / PHASE 1</div><h2>Turn a debate into a production.</h2><p>Configure competitors, voice direction, cinematic scenes, and delivery settings in one workspace.</p></div><span class="studio-status"><i></i> LOCAL PROTOTYPE</span></div>' +
-      '<div class="studio-banner"><span class="studio-banner-icon">i</span><div><strong>Phase 1 interface preview</strong><p>Projects and editing choices are saved in this browser only. Avatar previews, audio generation, AI response judges, cloud storage, and video rendering are not connected. No match transcript is uploaded.</p></div></div>' +
-      '<div class="studio-layout"><aside class="studio-sidebar">' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">SOURCE / MATCH</span><h3>Choose a debate</h3><p>Select one saved match for this project.</p></div></div>' +
-      (matches.length ? '<label class="studio-field"><span>SAVED MATCH</span><select id="studio-match-select">' + matchOptions + '</select></label>' +
-      (match ? '<div class="studio-match-card"><strong>' + escapeHTML(match.topic) + '</strong><span>' + escapeHTML(match.teamA.name) + ' vs ' + escapeHTML(match.teamB.name) + '</span><small>' + completedTurns(match).length + ' completed responses · ' + escapeHTML(matchStatus(match)) + '</small></div>' : '') +
-      '<button type="button" class="button button-primary button-full" data-studio-action="create-project">Create video project <span>↗</span></button>' :
-      '<div class="studio-empty-source"><strong>No saved matches yet</strong><p>Create a debate in Arena first. Your match history stays local until you explicitly connect a backend in a later phase.</p><button type="button" class="button button-secondary button-full" data-studio-action="back-arena">Go to Arena</button></div>') +
-      '</section><section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">LOCAL WORKSPACE</span><h3>Project drafts</h3><p>Saved on this device only.</p></div><span class="studio-count">' + projectList.length + '</span></div>' +
-      (projectOptions || '<div class="studio-draft-empty">Your new project drafts will appear here.</div>') +
-      '</section><div class="studio-privacy-note"><span>⌑</span><p>Only project settings and snapshot metadata are stored here. Media binaries and provider credentials are never written to localStorage.</p></div></aside>' +
-      '<div class="studio-main">' + (project && match ? renderProject(project, match) :
-        '<div class="studio-welcome"><div class="studio-welcome-mark">ADA</div><div class="eyebrow">PRODUCTION WORKSPACE</div><h3>Start with a match.</h3><p>Choose a saved debate and create a local project draft. The project will capture a versioned match reference, not duplicate or upload your transcript.</p><div class="studio-welcome-steps"><span>01 · Select match</span><span>02 · Create draft</span><span>03 · Configure scenes</span></div></div>') +
-      '</div></div></div>';
-  }
-
-  function createProject() {
-    const match = getMatch(activeMatchId);
-    if (!match) { notify('Pilih pertandingan terlebih dahulu.'); return; }
-    const store = readProjects();
-    const existing = store.projects.find(function (item) {
-      return item.matchId === match.id && item.matchSnapshotHash === Schema.hashSnapshot(match);
-    });
-    if (existing) {
-      activeProjectId = existing.projectId;
-      activeSceneId = existing.scenePlan[0] ? existing.scenePlan[0].sceneId : null;
-      render();
-      notify('Draft untuk versi pertandingan ini sudah tersedia.');
-      return;
-    }
-    const project = Schema.createProjectDraft(match);
-    if (project.config.avatarAssignments.A === project.config.avatarAssignments.B) {
-      project.config.avatarAssignments.B = 'avatar-marcus';
-    }
-    store.projects.unshift(project);
-    if (!writeProjects(store)) return;
-    activeProjectId = project.projectId;
-    activeSceneId = project.scenePlan[0] ? project.scenePlan[0].sceneId : null;
-    render();
-    notify('Draft Video Studio dibuat secara lokal. Belum ada data yang diunggah.');
-  }
-
-  function assignAvatar(avatarId, team) {
-    const avatar = Library.getAvatar(avatarId);
-    if (!avatar || (team !== 'A' && team !== 'B')) return;
-    const project = getProject();
-    if (!project) return;
-    const other = team === 'A' ? 'B' : 'A';
-    if (project.config.avatarAssignments[other] === avatarId) {
-      notify('Avatar ini sedang dipakai Team ' + other + '. Pilih avatar berbeda agar identitas tim tetap konsisten.');
-      return;
-    }
-    updateProject(function (item) { item.config.avatarAssignments[team] = avatarId; });
-    render();
-    notify(avatar.name + ' ditetapkan untuk Team ' + team + '.');
-  }
-
-  function saveScene() {
-    const project = getProject();
-    if (!project || !activeSceneId) return;
-    const editor = $('.studio-scene-editor');
-    const patch = {};
-    editor.querySelectorAll('[data-scene-setting]').forEach(function (control) {
-      const key = control.getAttribute('data-scene-setting');
-      patch[key] = control.type === 'checkbox' ? control.checked : control.value;
-    });
-    updateProject(function (item) {
-      item.sceneOverrides[activeSceneId] = Object.assign({}, item.sceneOverrides[activeSceneId] || {}, patch);
-    });
-    render();
-    notify('Scene override disimpan. Data debat sumber tidak berubah.');
-  }
-
-  async function syncProject() {
-    const project = getProject();
-    const match = project ? getMatch(project.matchId) : null;
-    if (!project || !match) return;
-    if (!API || !API.isReady()) {
-      notify('Backend URL atau identity provider belum dikonfigurasi. Tidak ada data yang diunggah.');
-      return;
-    }
-    if (project.matchSnapshotHash !== Schema.hashSnapshot(match)) {
-      notify('Snapshot pertandingan sudah berubah. Buat draft baru sebelum sinkronisasi.');
-      return;
-    }
-    try {
-      updateProject(function (item) { item.backendSyncState = 'syncing'; });
-      render();
-      let result;
-      if (project.backendProjectId) {
-        result = await API.updateProject(project.backendProjectId, {
-          config: project.config,
-          sceneOverrides: project.sceneOverrides
-        });
-      } else {
-        result = await API.createProject({
-          schemaVersion: project.schemaVersion,
-          matchSnapshot: match,
-          matchSnapshotHash: project.matchSnapshotHash,
-          config: project.config,
-          scenePlan: project.scenePlan,
-          sceneOverrides: project.sceneOverrides
-        }, 'ada-video-' + project.projectId);
-      }
-      const backendId = project.backendProjectId || (result.project && result.project.projectId);
-      if (!backendId) throw new Error('Backend tidak mengembalikan project ID.');
-      updateProject(function (item) {
-        item.backendProjectId = backendId;
-        item.backendSyncState = 'synced';
-      });
-      render();
-      notify(project.backendProjectId
-        ? 'Pengaturan project berhasil disinkronkan ke backend.'
-        : 'Snapshot pertandingan terpilih berhasil dikirim ke backend.');
-    } catch (error) {
-      updateProject(function (item) { item.backendSyncState = 'local'; });
-      render();
-      notify(error && error.message ? error.message : 'Sinkronisasi backend gagal.');
-    }
-  }
-
-  function previewLayout() {
-    const project = getProject();
-    const match = project ? getMatch(project.matchId) : null;
-    const scene = project && project.scenePlan.find(function (item) { return item.sceneId === activeSceneId; });
-    const frame = $('#studio-preview-frame');
-    if (!project || !match || !scene || !frame) return;
-    frame.innerHTML = renderPreview(project, match, scene);
-    notify('Preview layout diperbarui. Belum ada video atau audio yang dibuat.');
-  }
-
-  function handleClick(event) {
-    const button = event.target.closest('[data-studio-action]');
-    if (!button) return;
-    const action = button.getAttribute('data-studio-action');
-    if (action === 'create-project') { createProject(); return; }
-    if (action === 'back-arena') { const nav = $('#nav-arena'); if (nav) nav.click(); return; }
-    if (action === 'open-project') {
-      activeProjectId = button.getAttribute('data-project-id');
-      const project = getProject();
-      if (project) {
-        activeMatchId = project.matchId;
-        activeSceneId = project.scenePlan[0] ? project.scenePlan[0].sceneId : null;
-      }
-      render();
-      return;
-    }
-    if (action === 'assign-avatar') {
-      assignAvatar(button.getAttribute('data-avatar-id'), button.getAttribute('data-team'));
-      return;
-    }
-    if (action === 'select-scene') {
-      activeSceneId = button.getAttribute('data-scene-id');
-      render();
-      return;
-    }
-    if (action === 'save-scene') { saveScene(); return; }
-    if (action === 'sync-project') { syncProject(); return; }
-    if (action === 'preview-layout') { previewLayout(); }
-  }
-
-  function handleChange(event) {
-    const target = event.target;
-    if (target.id === 'studio-match-select') {
-      activeMatchId = target.value;
-      activeProjectId = null;
-      activeSceneId = null;
-      render();
-      return;
-    }
-    if (target.matches('[data-voice-role]')) {
-      const role = target.getAttribute('data-voice-role');
       updateProject(function (project) { project.config.voiceAssignments[role] = target.value; });
       const project = getProject();
       const match = project ? getMatch(project.matchId) : null;

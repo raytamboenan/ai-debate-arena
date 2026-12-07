@@ -139,6 +139,7 @@ export class HttpJsonAvatarProvider implements AvatarProvider {
     audio: Buffer;
     audioContentType: string;
     durationMs: number;
+    aspectRatio: '16:9';
   }): Promise<AvatarResult> {
     const payload = await this.fetchJson(this.config.baseUrl, this.config.apiKey, this.timeoutMs, {
       model: input.model,
