@@ -17,10 +17,12 @@ export class PrivateObjectStorage {
       region: config.s3Region,
       endpoint: config.s3Endpoint,
       forcePathStyle: config.s3ForcePathStyle,
-      credentials: {
-        accessKeyId: config.s3AccessKeyId,
-        secretAccessKey: config.s3SecretAccessKey
-      }
+      credentials: config.s3AccessKeyId && config.s3SecretAccessKey
+        ? {
+            accessKeyId: config.s3AccessKeyId,
+            secretAccessKey: config.s3SecretAccessKey
+          }
+        : undefined
     });
   }
 
