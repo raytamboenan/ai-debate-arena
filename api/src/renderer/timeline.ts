@@ -14,7 +14,13 @@ export function normalizeScenes(
   overrides: Record<string, Record<string, unknown>> = {},
   preview = false
 ): RendererScene[] {
-  const selected = preview ? scenes.slice(0, 3) : scenes;
+  // A useful preview must show the opening, one active speaker, and a judge reveal.
+  // The raw first three scenes often include a listener placeholder instead of the judge card.
+  const selected = preview
+    ? ['opening', 'speaker', 'judge-reveal']
+      .map((kind) => scenes.find((scene) => scene.kind === kind))
+      .filter((scene): scene is RendererScene => Boolean(scene))
+    : scenes;
   return selected.map((scene) => {
     const patch = overrides[scene.sceneId] || {};
     const duration = Number(patch.durationMs ?? scene.durationMs);
