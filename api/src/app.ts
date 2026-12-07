@@ -198,5 +198,6 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { job: await deps.service.cancelJob(ownerId(request), params.jobId) };
   });
 
+  await app.ready();
   return app;
 }
