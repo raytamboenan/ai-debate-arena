@@ -21,7 +21,7 @@ type AppDependencies = {
   service: StudioService;
 };
 
-function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.infer<S> {
   const result = schema.safeParse(value);
   if (!result.success) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Request validation failed.', result.error.flatten());
@@ -62,8 +62,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   await app.register(jwt, {
     secret: deps.config.jwtSecret,
     sign: {
-      issuer: deps.config.jwtIssuer,
-      audience: deps.config.jwtAudience,
+      iss: deps.config.jwtIssuer,
+      aud: deps.config.jwtAudience,
       expiresIn: '15m'
     }
   });
