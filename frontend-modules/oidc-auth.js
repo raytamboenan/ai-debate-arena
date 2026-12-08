@@ -19,6 +19,7 @@
     return {
       issuer: meta('ada-auth-issuer'),
       clientId: meta('ada-auth-client-id'),
+      audience: meta('ada-auth-audience'),
       authorizationEndpoint: meta('ada-auth-authorization-endpoint'),
       tokenEndpoint: meta('ada-auth-token-endpoint'),
       redirectUri: meta('ada-auth-redirect-uri') || (window.location.origin + window.location.pathname),
@@ -106,6 +107,7 @@
     url.searchParams.set('response_type', 'code');
     url.searchParams.set('redirect_uri', config.redirectUri);
     url.searchParams.set('scope', config.scope);
+    if (config.audience) url.searchParams.set('audience', config.audience);
     url.searchParams.set('state', state);
     url.searchParams.set('nonce', nonce);
     url.searchParams.set('code_challenge', challenge);
