@@ -4,6 +4,7 @@ import { Redis } from 'ioredis';
 import { config } from './config.js';
 import { pool } from './db.js';
 import type {
+  AIDebateJobPayload,
   CleanupJobPayload,
   JudgeEvaluationBatchJobPayload,
   JudgeEvaluationRetryJobPayload,
@@ -15,7 +16,9 @@ import { videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
+import { AIDebateService } from './services/ai-debate.js';
 import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
+import { OpenAICompatibleDebateProvider } from './providers/debate/openai-compatible.js';
 import { HttpJsonTTSProvider, HttpJsonAvatarProvider } from './providers/media/http-json.js';
 import { MediaGenerationService } from './services/media-generation.js';
 import { VideoRenderService } from './services/rendering.js';
@@ -32,6 +35,19 @@ const evaluationService = new ResponseEvaluationService(
   config.judgeProfiles,
   new OpenAICompatibleJudgeProvider(config.judgeTimeoutMs),
   { maxBatchCostUsd: config.judgeMaxBatchCostUsd, dailyBudgetUsd: config.judgeDailyBudgetUsd }
+);
+
+const aiDebateService = new AIDebateService(
+  pool,
+  null,
+  config.debateProfiles,
+  config.judgeProfiles,
+  new OpenAICompatibleDebateProvider(config.debateTimeoutMs),
+  {
+    maxMatchCostUsd: config.debateMaxMatchCostUsd,
+    dailyBudgetUsd: config.debateDailyBudgetUsd,
+    maxRounds: config.debateMaxRounds
+  }
 );
 
 const mediaService = new MediaGenerationService(
@@ -63,6 +79,11 @@ const worker = new Worker<VideoQueueJobPayload>(
     if (job.name === 'delete-project-assets') {
       await service.processProjectCleanup(job.data as CleanupJobPayload);
       return { deleted: true };
+    }
+    if (job.name === 'run-ai-debate') {
+      const payload = job.data as AIDebateJobPayload;
+      await aiDebateService.processMatch(payload.matchId, payload.ownerId);
+      return { debated: payload.matchId };
     }
     if (job.name === 'evaluate-response-batch') {
       const payload = job.data as JudgeEvaluationBatchJobPayload;
@@ -139,6 +160,11 @@ worker.on('failed', async (job, error) => {
         job.attemptsMade,
         Number(job.opts.attempts || 1)
       );
+    } else if (job.name === 'run-ai-debate') {
+      const payload = job.data as AIDebateJobPayload;
+      if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
+        await aiDebateService.markQueueFailure(payload.matchId, error);
+      }
     } else if (job.name === 'evaluate-response-batch') {
       const payload = job.data as JudgeEvaluationBatchJobPayload;
       if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
