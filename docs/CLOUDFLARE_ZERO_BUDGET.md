@@ -83,25 +83,39 @@ The configured D1 ID is a resource identifier, not a credential. The dead-letter
 
 Do not create a DNS record for `api.aidebate.filmnest.app` manually. The Worker custom-domain configuration creates its DNS record and certificate when the Worker is deployed. Remove any pre-existing DNS record for that exact API hostname first. Cloudflare requires an active zone and cannot attach a Worker Custom Domain to a hostname that already has a CNAME record. See [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
-## 4. Create a scoped Cloudflare API token
+## 4. Create a Cloudflare Account API token for CI/CD
 
-Create a custom API token for GitHub Actions. Grant only the account permissions needed to manage:
-- Workers Scripts: Edit
-- D1: Edit
-- R2 Storage: Edit
-- Queues: Edit
-- Zone: Read, so Wrangler can attach the Worker Custom Domain
-- Account settings: Read, if requested by Wrangler
+Prefer an **Account API token** because it acts as a service identity for GitHub Actions and is not tied to an individual user's login. In Cloudflare, select the account that owns the `filmnest.app` zone, then open **Manage account → Account API tokens** (or **Manage account → Settings → Account settings → Account API tokens** in the newer dashboard). Create a token named `AI Debate Arena GitHub Actions`.
 
-Use the account that owns the `filmnest.app` zone. Copy the account ID from the Cloudflare dashboard.
+Use the following narrowly scoped permission policies:
+
+**Policy A — Entire Account**
+- Workers: **Admin** for the first deployment because the Worker `ada-ai-debate-api` does not exist yet. After the first successful deployment, reduce this to **Editor** scoped to that Worker.
+- D1: **Edit**, so GitHub Actions can apply the remote database migrations.
+- Queues: **Edit**, so Wrangler can configure the Worker queue consumer and dead-letter queue.
+- Account Settings: **Read**, for Wrangler account metadata when requested.
+
+**Policy B — Specified Domain**
+- Select only `filmnest.app`.
+- Workers Routes: **Write**, so the first deployment can attach the custom domain `api.aidebate.filmnest.app`.
+
+Do not grant DNS Write, Zone Edit, Billing, or Global API Key access. The Worker already has R2 and D1 bindings in its Wrangler config; Cloudflare's current Workers authorization guidance says deploying a Worker with resource bindings does not require separate R2 permissions. D1 Edit is still needed because this workflow explicitly applies remote D1 migrations. If the dashboard only shows the older permission labels, use the equivalent `Workers Scripts: Edit` and `Workers Routes: Edit` entries and let CI report any missing scope rather than granting unrelated permissions.
+
+Copy the **Account ID** for the same Cloudflare account. You can find it from **Workers & Pages → Account Details**, or from the `filmnest.app` domain Overview page's API section.
 
 Generate a separate session-signing secret locally:
 
-```bash
-openssl rand -hex 32
-```
+- macOS/Linux: `openssl rand -hex 32`
+- Windows PowerShell:
+  ```powershell
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $bytes = New-Object byte[] 32
+  $rng.GetBytes($bytes)
+  [BitConverter]::ToString($bytes).Replace('-', '').ToLower()
+  $rng.Dispose()
+  ```
 
-Do not commit the API token or session secret. Do not paste them into a chat message.
+Do not commit the API token or session secret. Do not paste either value into a chat message. The API token is shown only once when created.
 
 ## 5. Add GitHub Actions secrets
 
