@@ -474,6 +474,65 @@ export class StudioService {
     return jobDto(row);
   }
 
+  async getJobEvents(ownerId: string, jobId: string) {
+    const job = await this.pool.query(
+      'SELECT job_id FROM render_jobs WHERE job_id = $1 AND owner_id = $2',
+      [jobId, ownerId]
+    );
+    if (!job.rowCount) throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found.');
+    const result = await this.pool.query(
+      `SELECT event_id AS "eventId",event_type AS type,severity,message,details,created_at AS "createdAt"
+       FROM render_job_events
+       WHERE job_id=$1 AND owner_id=$2
+       ORDER BY created_at ASC,event_id ASC
+       LIMIT 200`,
+      [jobId, ownerId]
+    );
+    return { events: result.rows };
+  }
+
+  async getOperationalMetrics() {
+    const [queueCounts, renderJobs, segments, staleJobs, recentEvents, cacheRaw] = await Promise.all([
+      this.queue
+        ? this.queue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'completed', 'paused')
+        : Promise.resolve(null),
+      this.pool.query(
+        `SELECT status,stage,COUNT(*)::int AS count
+         FROM render_jobs WHERE job_type IN ('preview','render')
+         GROUP BY status,stage ORDER BY status,stage`
+      ),
+      this.pool.query(
+        `SELECT status,COUNT(*)::int AS count,
+                COALESCE(SUM(COALESCE(video_size_bytes,0)+COALESCE(audio_size_bytes,0)),0)::text AS stored_bytes
+         FROM render_segments GROUP BY status ORDER BY status`
+      ),
+      this.pool.query(
+        `SELECT COUNT(*)::int AS count FROM render_jobs
+         WHERE job_type IN ('preview','render') AND status='running'
+           AND updated_at < NOW() - INTERVAL '15 minutes'`
+      ),
+      this.pool.query(
+        `SELECT COUNT(*)::int AS count FROM render_job_events
+         WHERE created_at >= NOW() - INTERVAL '24 hours'`
+      ),
+      this.redis.get('ada:video-studio:render-cache-stats').catch(() => null)
+    ]);
+    let renderAssetCache: unknown = null;
+    if (cacheRaw) {
+      try { renderAssetCache = JSON.parse(cacheRaw); } catch { renderAssetCache = null; }
+    }
+    return {
+      service: 'ada-video-studio',
+      sampledAt: new Date().toISOString(),
+      queue: queueCounts,
+      renderJobs: renderJobs.rows,
+      renderSegments: segments.rows,
+      staleRunningRenderJobs: Number(staleJobs.rows[0]?.count || 0),
+      eventsLast24Hours: Number(recentEvents.rows[0]?.count || 0),
+      renderAssetCache
+    };
+  }
+
   async cancelJob(ownerId: string, jobId: string) {
     const result = await this.pool.query<{
       job_id: string;
