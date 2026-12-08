@@ -7,6 +7,7 @@ import type { Pool as PgPool } from 'pg';
 import type { PrivateObjectStorage } from '../storage.js';
 import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
 import { renderToMp4 } from '../renderer/render.js';
+import { RenderQualityError } from '../renderer/quality.js';
 import { normalizeScenes } from '../renderer/timeline.js';
 import type { ListenerReactionExpression, RendererAsset, RendererScene } from '../renderer/types.js';
 import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
@@ -358,7 +359,15 @@ export class VideoRenderService {
         finalVerdict: judging.finalVerdict,
         outputDirectory
       }, async (progress) => {
-        await this.pool.query("UPDATE render_jobs SET stage='rendering',progress=$2,updated_at=NOW() WHERE job_id=$1", [jobId, Math.min(99, progress)]);
+        const stage = progress >= 96 ? 'quality_check' : 'rendering';
+        await this.pool.query("UPDATE render_jobs SET stage=$3,progress=$2,updated_at=NOW() WHERE job_id=$1", [
+          jobId, Math.min(99, progress), stage
+        ]);
+        if (stage === 'quality_check') {
+          await this.pool.query("UPDATE video_projects SET status='quality_check',updated_at=NOW() WHERE project_id=$1 AND owner_id=$2", [
+            projectId, ownerId
+          ]);
+        }
       });
       const outputs = [
         { path: rendered.mp4Path, kind: 'render_output', name: preview ? 'preview.mp4' : 'final.mp4', type: 'video/mp4' },
@@ -372,10 +381,10 @@ export class VideoRenderService {
         const key = createHash('sha256').update(ownerId).digest('hex').slice(0, 24) + '/' + projectId + '/' + assetId + '/' + output.name;
         await this.storage.putObject(key, body, output.type, { assetid: assetId, source: 'remotion-render' });
         const checksum = createHash('sha256').update(body).digest('hex');
-        await this.pool.query("INSERT INTO media_assets (asset_id,project_id,owner_id,kind,status,object_key,original_filename,content_type,size_bytes,sha256,metadata) VALUES ($1,$2,$3,$4,'uploaded',$5,$6,$7,$8,$9,$10::jsonb)", [assetId, projectId, ownerId, output.kind, key, output.name, output.type, body.length, checksum, JSON.stringify({ renderJobId: jobId, preview })]);
+        await this.pool.query("INSERT INTO media_assets (asset_id,project_id,owner_id,kind,status,object_key,original_filename,content_type,size_bytes,sha256,metadata) VALUES ($1,$2,$3,$4,'uploaded',$5,$6,$7,$8,$9,$10::jsonb)", [assetId, projectId, ownerId, output.kind, key, output.name, output.type, body.length, checksum, JSON.stringify({ renderJobId: jobId, preview, ...(output.kind === 'render_output' ? { qualityReport: rendered.qualityReport } : {}) })]);
         resultAssets[output.kind] = assetId;
       }
-      const result = { ...resultAssets, durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes };
+      const result = { ...resultAssets, durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes, qualityReport: rendered.qualityReport };
       await this.pool.query("UPDATE render_jobs SET status='completed',stage='completed',progress=100,result=$3::jsonb,completed_at=NOW(),updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId, JSON.stringify(result)]);
       await this.pool.query("UPDATE video_projects SET status='completed',preview_state=$2,updated_at=NOW() WHERE project_id=$1 AND owner_id=$3", [projectId, preview ? 'generated' : 'rendered', ownerId]);
       return result;
@@ -383,7 +392,8 @@ export class VideoRenderService {
   }
 
   async markFailure(jobId: string, error: Error) {
-    await this.pool.query("UPDATE render_jobs SET status='failed',stage='failed',error_code='RENDER_FAILED',error_message=$2,updated_at=NOW() WHERE job_id=$1 AND job_type IN ('preview','render') AND status <> 'completed'", [jobId, error.message.slice(0, 500)]);
+    const errorCode = error instanceof RenderQualityError ? error.code : 'RENDER_FAILED';
+    await this.pool.query("UPDATE render_jobs SET status='failed',stage='failed',error_code=$2,error_message=$3,updated_at=NOW() WHERE job_id=$1 AND job_type IN ('preview','render') AND status <> 'completed'", [jobId, errorCode, error.message.slice(0, 500)]);
     await this.pool.query("UPDATE video_projects SET status='needs_attention',updated_at=NOW() WHERE render_job_id=$1", [jobId]);
   }
 
