@@ -270,8 +270,10 @@
     var client = api();
     if (!activeMatchId || !client || !client.isAIReady || !client.isAIReady() || pollInFlight) return;
     pollInFlight = true;
+    var requestedMatchId = activeMatchId;
     try {
-      var result = await client.getAIDebate(activeMatchId);
+      var result = await client.getAIDebate(requestedMatchId);
+      if (activeMatchId !== requestedMatchId) return;
       activeMatch = result.match;
       if ($('ai-debate-view') && !$('ai-debate-view').classList.contains('hidden')) renderMatchView(activeMatch);
     } catch (error) {
