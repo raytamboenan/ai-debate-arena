@@ -1,7 +1,7 @@
 # AI Debate Arena Video Production Studio — Repository Implementation Plan
 
 **Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
-**Status:** Phase 1–6 renderer foundations are integrated. Listener reaction assets and cinematic camera grammar are implemented; production rollout remains gated by audio mixing, output verification, resumable rendering, real-provider qualification, rights verification, production authentication, infrastructure, and operational controls.
+**Status:** Phase 1–11 renderer, audio, resumability, performance, and operations foundations are integrated and their PR CI passed. Phase 12 synthetic end-to-end qualification is being added; real-provider visual/listening approval, rights/consent, and production infrastructure remain release gates.
 
 **Phase 6 QA log:** [Quality Assurance and Production Rollout Readiness](./PHASE6_QA_READINESS.md).
 
@@ -216,7 +216,7 @@ This is the target structure, not a claim that these directories already exist. 
 **Remaining work**
 1. Validate the audio mix with real MP3/WAV fixtures, loudness and clipping measurements, and preview/final playback checks.
 2. Add output metadata inspection for codec, dimensions, frame rate, duration, audio stream, and file integrity.
-3. Add segment-level retries and resumable rendering.
+3. Segment-level retries and resumable rendering are implemented in Phase 9; real long-debate provider restart qualification remains a manual release check.
 4. Run real-provider visual QA for Indonesian and English avatar clips, listener reactions, and camera continuity.
 5. Keep the generated plan and user overrides separate.
 6. Continue short-preview and long-debate regression coverage.
@@ -238,7 +238,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
 - Expanded preview selection to include opening, one speaker response, listener reaction, response judge reveal, and final verdict.
 - Included judging data in render idempotency and added unit coverage for completed, partial, invalid, and draw results.
-- Production rollout is not approved yet. Music mixing, output metadata verification, resumable segments, real vendor qualification, rights/consent review, and production infrastructure remain release gates.
+- Production rollout is not approved yet. Music mixing and automated output verification are integrated. Resumable segments, performance controls, and operational telemetry are integrated; real vendor qualification, rights/consent review, and production infrastructure remain release gates.
 
 
 **Rollout rule**
@@ -322,6 +322,102 @@ This is the target structure, not a claim that these directories already exist. 
 - A passing report is visible in render job status and attached to the MP4 asset metadata.
 - Real provider media receives documented visual and listening approval before pilot use.
 
+### Phase 9 — Resumable Rendering (merged to main; CI passed)
+
+**Repository paths**
+- api/src/renderer/segments.ts
+- api/src/renderer/render.ts
+- api/src/services/rendering.ts
+- api/src/db/migrations/006_render_segments.sql
+- api/test/renderer-segments.test.ts
+- docs/PHASE9_RESUMABLE_RENDERING.md
+
+**Implemented**
+- Deterministic frame segmentation with equal-sized chunks except the final segment.
+- H.264 transport-stream video and separate AAC audio chunks, assembled with Remotion combineChunks.
+- Private S3 checkpoints scoped to owner/project/job, with SHA-256 verification and database status.
+- Retry reuses only completed, checksum-valid segments with matching frame ranges and render-input fingerprint.
+- Corrupt/missing segments are invalidated and rerendered; project deletion removes checkpoint objects.
+- Studio exposes completed/total segment progress.
+
+**Acceptance**
+- Every frame is covered exactly once and in order.
+- A simulated restart reuses durable completed checkpoints.
+- Final output still passes the Phase 8 quality gate.
+
+### Phase 10 — Performance Optimization (merged to main; CI passed)
+
+**Repository paths**
+- api/src/renderer/asset-cache.ts
+- api/src/renderer/segments.ts
+- api/src/config.ts
+- api/src/worker.ts
+- api/src/services/rendering.ts
+- api/test/renderer-asset-cache.test.ts
+- docs/PHASE10_PERFORMANCE_OPTIMIZATION.md
+
+**Implemented**
+- Tenant-scoped private local asset cache for voice, avatar, listener-reaction, and music files.
+- SHA-256 verification, atomic writes, active-use leases, LRU eviction, and bounded cache size.
+- Docker worker cache volume for reuse across worker-container restarts.
+- CPU-aware worker and Remotion concurrency, off-thread video threads/cache, segment size, and delayRender timeout settings.
+- Maximum render duration guardrail enforced before enqueue and again in the worker.
+
+**Acceptance**
+- Cache corruption triggers a fresh source download.
+- Cache eviction does not remove active assets.
+- Worker/render concurrency stays within the configured CPU budget.
+- Overlong debates fail before consuming render resources.
+
+### Phase 11 — Production Operations (merged to main; CI passed)
+
+**Repository paths**
+- api/src/db/migrations/007_render_job_events.sql
+- api/src/db/migrations/008_render_retention.sql
+- api/src/services.ts
+- api/src/services/rendering.ts
+- api/src/worker.ts
+- api/src/app.ts
+- docs/PHASE11_PRODUCTION_OPERATIONS.md
+
+**Implemented**
+- Structured JSON worker lifecycle logs.
+- Owner-scoped render lifecycle and segment event history.
+- Authenticated GET /api/v1/render-jobs/:jobId/events.
+- Optional token-protected GET /internal/metrics, disabled unless OPS_METRICS_TOKEN is configured.
+- Queue/job/segment/cache/stale-job metrics.
+- Seven-day segment checkpoint retention and daily cleanup; 90-day event retention.
+- Immediate private checkpoint object deletion when a project is deleted.
+
+**Acceptance**
+- Render events cannot be read across owners.
+- Internal metrics remain hidden unless a 32-character-or-longer token is configured.
+- Expired checkpoints and old events are pruned by a scheduled worker job.
+
+### Phase 12 — End-to-End Production Qualification (automated synthetic qualification in progress)
+
+**Repository paths**
+- api/test/renderer-production-qualification.test.ts
+- api/test/renderer-segments.test.ts
+- docs/PHASE12_PRODUCTION_QUALIFICATION.md
+
+**Implemented test scope**
+- Create synthetic 1080p30 H.264 transport-stream chunks and separate AAC audio.
+- Assemble the chunks with Remotion combineChunks.
+- Generate thumbnail and SRT, then run the full Phase 8 quality gate.
+- Simulate worker interruption after a durable segment checkpoint and verify retry skips that segment.
+- Re-run the complete API/frontend/database/Docker CI suite.
+
+**Still required before production pilot**
+- Real Indonesian/English provider media benchmark and documented human visual/listening sign-off.
+- Rights, consent, commercial-use, data-retention, and vendor pricing approval.
+- Production identity, TLS, secret manager, backups/restore, quotas, alerts, and rollback verification.
+
+**Acceptance**
+- Synthetic segmented media passes the same quality gate as production outputs.
+- Worker-restart simulation reuses saved checkpoints and renders only missing segments.
+- Manual provider and infrastructure release checklist is signed off before pilot.
+
 ## 3. Suggested delivery order
 
 | Order | Workstream | Dependency |
@@ -333,7 +429,7 @@ This is the target structure, not a claim that these directories already exist. 
 | 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
 | 6 | Phase 6 QA/pilot | All prior phases |
 | 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
-| 8 | Phase 8 final video quality assurance | Phase 5 renderer + Phase 7 audio mix |
+| 8 | Phase 8 final video quality assurance | Phase 5 renderer + Phase 7 audio mix |\n| 9 | Phase 9 resumable rendering | Phase 8 quality gate |\n| 10 | Phase 10 performance optimization | Phase 9 segment pipeline |\n| 11 | Phase 11 production operations | Phases 9–10 |\n| 12 | Phase 12 end-to-end qualification | Phases 8–11 |
 
 The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
 
