@@ -624,3 +624,9 @@ a{color:inherit}
   .ai-readiness-card p{min-height:0}
   .round-plan-chip{font-size:7px}
 }
+
+
+.topbar-right{position:relative}
+.mode-switch-menu{position:absolute;right:52px;top:calc(100% + 9px);z-index:50;min-width:190px;padding:6px;border:1px solid #e0e5ef;border-radius:12px;background:#fff;box-shadow:0 16px 38px rgba(18,28,57,.16)}
+.mode-switch-menu button{display:block;width:100%;padding:10px 11px;border:0;border-radius:8px;background:transparent;text-align:left;color:#43516c;font-size:10px;font-weight:700}
+.mode-switch-menu button:hover{background:#f2f3fb;color:var(--purple-dark)}
