@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MediaGenerationService } from '../src/services/media-generation.js';
+import { estimateAvatarCostUsd, MediaGenerationService } from '../src/services/media-generation.js';
 import type { AvatarProviderConfig, MediaAvatarProfile, MediaVoiceProfile, TTSProviderConfig } from '../src/providers/media/types.js';
 import type { Pool } from 'pg';
 import type { PrivateObjectStorage } from '../src/storage.js';
@@ -161,4 +161,31 @@ test('public media catalog omits provider-side identifiers and credentials', () 
   assert.doesNotMatch(serialized, /provider-voice-01/);
   assert.doesNotMatch(serialized, /provider-avatar-01/);
   assert.doesNotMatch(serialized, /server-side-secret/);
+});
+
+
+test('avatar cost estimate follows speech duration with a bounded safety margin, not the provider maximum clip length', () => {
+  const cost = estimateAvatarCostUsd({
+    estimatedDurationSeconds: 20,
+    maxClipDurationSeconds: 600,
+    costPerMinuteUsd: 3.75
+  });
+  assert.equal(cost, 1.5);
+});
+
+test('avatar cost estimate uses cached speech duration and never exceeds the approved clip maximum', () => {
+  const cachedCost = estimateAvatarCostUsd({
+    estimatedDurationSeconds: 20,
+    cachedAudioDurationMs: 30000,
+    maxClipDurationSeconds: 600,
+    costPerMinuteUsd: 3.75
+  });
+  assert.equal(cachedCost, 2.25);
+
+  const cappedCost = estimateAvatarCostUsd({
+    estimatedDurationSeconds: 20,
+    maxClipDurationSeconds: 20,
+    costPerMinuteUsd: 3.75
+  });
+  assert.equal(cappedCost, 1.25);
 });
