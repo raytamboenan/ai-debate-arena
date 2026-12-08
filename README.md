@@ -9,6 +9,7 @@ Arena debat dengan dua mode: **Debat Manual** tanpa API dan **Fully AI-Driven** 
 - Pengguna dapat kembali ke pemilih mode kapan saja. Riwayat mode manual dan AI disimpan sebagai pertandingan terpisah; data pertandingan lama dimigrasikan ke Debat Manual.
 
 Keputusan produk dan kriteria penerimaan lengkap: [Dual Debate Mode Decision](./docs/DUAL_DEBATE_MODE_DECISION.md).
+Implementasi backend, API, autentikasi OIDC, batas biaya, dan panduan deployment: [Fully AI-Driven Engine](./docs/FULLY_AI_DRIVEN_ENGINE.md).
 
 ## Fitur Debat Manual v2.0
 

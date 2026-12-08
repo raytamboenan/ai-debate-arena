@@ -43,6 +43,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
+  AUTH_MODE: z.enum(['local-hs256', 'oidc']).default('local-hs256'),
+  AUTH_JWKS_URL: z.string().url().optional(),
+  AUTH_ISSUER: z.string().min(1).optional(),
+  AUTH_AUDIENCE: z.string().min(1).optional(),
+  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256').refine((value) => { const algorithms = value.split(',').map((item) => item.trim()).filter(Boolean); return algorithms.length > 0 && algorithms.every((algorithm) => ['RS256', 'ES256'].includes(algorithm)); }, 'Only asymmetric RS256 and ES256 OIDC algorithms are allowed.'),
   CORS_ORIGINS: z.string().min(1),
   OPS_METRICS_TOKEN: z.string().min(32).optional(),
   S3_ENDPOINT: z.string().url().optional(),
@@ -92,6 +97,29 @@ const envSchema = z.object({
   JUDGE_5_BASE_URL: z.string().url().optional(),
   JUDGE_5_API_KEY: z.string().min(1).optional(),
   JUDGE_5_ESTIMATED_COST_USD: z.coerce.number().positive().optional(),
+  DEBATE_TEAM_A_PROVIDER: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_A_MODEL: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_A_MODEL_VERSION: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_A_BASE_URL: z.string().url().optional(),
+  DEBATE_TEAM_A_API_KEY: z.string().min(1).optional(),
+  DEBATE_TEAM_A_ESTIMATED_COST_USD: z.coerce.number().positive().optional(),
+  DEBATE_TEAM_B_PROVIDER: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_B_MODEL: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_B_MODEL_VERSION: z.string().trim().min(1).optional(),
+  DEBATE_TEAM_B_BASE_URL: z.string().url().optional(),
+  DEBATE_TEAM_B_API_KEY: z.string().min(1).optional(),
+  DEBATE_TEAM_B_ESTIMATED_COST_USD: z.coerce.number().positive().optional(),
+  DEBATE_MODERATOR_PROVIDER: z.string().trim().min(1).optional(),
+  DEBATE_MODERATOR_MODEL: z.string().trim().min(1).optional(),
+  DEBATE_MODERATOR_MODEL_VERSION: z.string().trim().min(1).optional(),
+  DEBATE_MODERATOR_BASE_URL: z.string().url().optional(),
+  DEBATE_MODERATOR_API_KEY: z.string().min(1).optional(),
+  DEBATE_MODERATOR_ESTIMATED_COST_USD: z.coerce.number().positive().optional(),
+  DEBATE_MAX_MATCH_COST_USD: z.coerce.number().nonnegative().default(0),
+  DEBATE_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0),
+  DEBATE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(180000).default(60000),
+  DEBATE_MAX_ROUNDS: z.coerce.number().int().min(5).max(10).default(10),
+  DEBATE_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(1),
   JUDGE_MAX_BATCH_COST_USD: z.coerce.number().nonnegative().default(0),
   JUDGE_DAILY_BUDGET_USD: z.coerce.number().nonnegative().default(0),
   JUDGE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(45000),
@@ -202,6 +230,36 @@ function makeJudgeProfile(
   return { judgeId, provider, model, modelVersion, baseUrl, apiKey, estimatedCostUsd };
 }
 
+function makeDebateProfile(
+  role: string,
+  provider: string | undefined,
+  model: string | undefined,
+  modelVersion: string | undefined,
+  baseUrl: string | undefined,
+  apiKey: string | undefined,
+  estimatedCostUsd: number | undefined
+): JudgeProfile | null {
+  const fields = [provider, model, modelVersion, baseUrl, apiKey, estimatedCostUsd?.toString()];
+  const configured = fields.filter((value) => value !== undefined && value !== '').length;
+  if (configured === 0) return null;
+  if (configured !== fields.length) throw new Error('DEBATE_' + role.toUpperCase() + ' configuration is incomplete.');
+  return {
+    judgeId: 'debate-' + role,
+    provider: provider || '',
+    model: model || '',
+    modelVersion: modelVersion || '',
+    baseUrl: baseUrl || '',
+    apiKey: apiKey || '',
+    estimatedCostUsd: estimatedCostUsd || 0
+  };
+}
+
+const debateProfiles = {
+  teamA: makeDebateProfile('team-a', env.DEBATE_TEAM_A_PROVIDER, env.DEBATE_TEAM_A_MODEL, env.DEBATE_TEAM_A_MODEL_VERSION, env.DEBATE_TEAM_A_BASE_URL, env.DEBATE_TEAM_A_API_KEY, env.DEBATE_TEAM_A_ESTIMATED_COST_USD),
+  teamB: makeDebateProfile('team-b', env.DEBATE_TEAM_B_PROVIDER, env.DEBATE_TEAM_B_MODEL, env.DEBATE_TEAM_B_MODEL_VERSION, env.DEBATE_TEAM_B_BASE_URL, env.DEBATE_TEAM_B_API_KEY, env.DEBATE_TEAM_B_ESTIMATED_COST_USD),
+  moderator: makeDebateProfile('moderator', env.DEBATE_MODERATOR_PROVIDER, env.DEBATE_MODERATOR_MODEL, env.DEBATE_MODERATOR_MODEL_VERSION, env.DEBATE_MODERATOR_BASE_URL, env.DEBATE_MODERATOR_API_KEY, env.DEBATE_MODERATOR_ESTIMATED_COST_USD)
+};
+
 const judgeProfiles = [
   makeJudgeProfile('judge-1', env.JUDGE_1_PROVIDER, env.JUDGE_1_MODEL, env.JUDGE_1_MODEL_VERSION, env.JUDGE_1_BASE_URL, env.JUDGE_1_API_KEY, env.JUDGE_1_ESTIMATED_COST_USD),
   makeJudgeProfile('judge-2', env.JUDGE_2_PROVIDER, env.JUDGE_2_MODEL, env.JUDGE_2_MODEL_VERSION, env.JUDGE_2_BASE_URL, env.JUDGE_2_API_KEY, env.JUDGE_2_ESTIMATED_COST_USD),
@@ -210,7 +268,13 @@ const judgeProfiles = [
   makeJudgeProfile('judge-5', env.JUDGE_5_PROVIDER, env.JUDGE_5_MODEL, env.JUDGE_5_MODEL_VERSION, env.JUDGE_5_BASE_URL, env.JUDGE_5_API_KEY, env.JUDGE_5_ESTIMATED_COST_USD)
 ].filter((profile): profile is JudgeProfile => profile !== null);
 
+if (env.AUTH_MODE === 'oidc' && (!env.AUTH_JWKS_URL || !env.AUTH_ISSUER || !env.AUTH_AUDIENCE)) {
+  throw new Error('AUTH_JWKS_URL, AUTH_ISSUER, and AUTH_AUDIENCE are required when AUTH_MODE=oidc.');
+}
+
 if (env.NODE_ENV === 'production') {
+  if (env.AUTH_MODE !== 'oidc') throw new Error('Production requires AUTH_MODE=oidc; local HS256 authentication is development-only.');
+  if (!env.AUTH_JWKS_URL?.startsWith('https://') || !env.AUTH_ISSUER?.startsWith('https://')) throw new Error('Production AUTH_JWKS_URL and AUTH_ISSUER must use HTTPS.');
   if (!env.DATABASE_SSL) throw new Error('DATABASE_SSL=true is required in production.');
   if (env.CORS_ORIGINS.split(',').some((origin) => !origin.trim().startsWith('https://'))) {
     throw new Error('Production CORS_ORIGINS must contain HTTPS origins only.');
@@ -220,6 +284,9 @@ if (env.NODE_ENV === 'production') {
   }
   if (env.JWT_SECRET.toLowerCase().includes('change-before-deploy') || env.JWT_SECRET.toLowerCase().includes('local-development')) {
     throw new Error('Replace the development JWT secret before production deployment.');
+  }
+  if (Object.values(debateProfiles).some((profile) => profile && !profile.baseUrl.startsWith('https://'))) {
+    throw new Error('Production debate agent provider endpoints must use HTTPS.');
   }
   if (judgeProfiles.some((profile) => !profile.baseUrl.startsWith('https://'))) {
     throw new Error('Production judge provider endpoints must use HTTPS.');
@@ -239,6 +306,11 @@ export const config = Object.freeze({
   jwtSecret: env.JWT_SECRET,
   jwtIssuer: env.JWT_ISSUER,
   jwtAudience: env.JWT_AUDIENCE,
+  authMode: env.AUTH_MODE,
+  authJwksUrl: env.AUTH_JWKS_URL,
+  authIssuer: env.AUTH_ISSUER,
+  authAudience: env.AUTH_AUDIENCE,
+  authAllowedAlgorithms: env.AUTH_ALLOWED_ALGORITHMS.split(',').map((algorithm) => algorithm.trim()).filter(Boolean),
   corsOrigins: env.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
   opsMetricsToken: env.OPS_METRICS_TOKEN,
   s3Endpoint: env.S3_ENDPOINT,
@@ -258,6 +330,12 @@ export const config = Object.freeze({
   videoRenderMaxDurationSeconds: env.VIDEO_RENDER_MAX_DURATION_SECONDS,
   videoRenderCacheDir: env.VIDEO_RENDER_CACHE_DIR,
   videoRenderCacheMaxBytes: env.VIDEO_RENDER_CACHE_MAX_BYTES,
+  debateProfiles,
+  debateMaxMatchCostUsd: env.DEBATE_MAX_MATCH_COST_USD,
+  debateDailyBudgetUsd: env.DEBATE_DAILY_BUDGET_USD,
+  debateTimeoutMs: env.DEBATE_TIMEOUT_MS,
+  debateMaxRounds: env.DEBATE_MAX_ROUNDS,
+  debateWorkerConcurrency: env.DEBATE_WORKER_CONCURRENCY,
   judgeProfiles,
   judgeMaxBatchCostUsd: env.JUDGE_MAX_BATCH_COST_USD,
   judgeDailyBudgetUsd: env.JUDGE_DAILY_BUDGET_USD,
