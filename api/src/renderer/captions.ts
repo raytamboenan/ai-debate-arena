@@ -15,5 +15,5 @@ export function buildCaptionCues(alignment: RendererAsset['alignment'], fps = 30
 }
 export function toSrt(cues: CaptionCue[], fps = 30): string {
   const time = (frame: number) => { const ms = Math.round(frame * 1000 / fps); const h = Math.floor(ms / 3600000); const m = Math.floor((ms % 3600000) / 60000); const s = Math.floor((ms % 60000) / 1000); return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':') + ',' + String(ms % 1000).padStart(3, '0'); };
-  return cues.map((cue, index) => (index + 1) + '\\n' + time(cue.startFrame) + ' --> ' + time(cue.startFrame + cue.durationInFrames) + '\\n' + cue.text).join('\\n\\n') + (cues.length ? '\\n' : '');
+  return cues.map((cue, index) => (index + 1) + '\n' + time(cue.startFrame) + ' --> ' + time(cue.startFrame + cue.durationInFrames) + '\n' + cue.text).join('\n\n') + (cues.length ? '\n' : '');
 }
