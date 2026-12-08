@@ -7,28 +7,37 @@
   const apiBase = String(config.videoApiBase || (meta && meta.content) || '').replace(/\/$/, '');
   const aiApiBase = String(config.aiApiBase || (aiMeta && aiMeta.content) || apiBase).replace(/\/$/, '');
 
-  function hasTokenProvider() {
-    return Boolean(window.ADA_AUTH && typeof window.ADA_AUTH.getAccessToken === 'function');
+  function authProvider(baseOverride) {
+    if (baseOverride && baseOverride === aiApiBase && window.ADA_AI_AUTH) return window.ADA_AI_AUTH;
+    return window.ADA_AUTH;
   }
 
-  function hasActiveSession() {
-    return hasTokenProvider() && (
-      typeof window.ADA_AUTH.isAuthenticated !== 'function' ||
-      window.ADA_AUTH.isAuthenticated()
+  function hasTokenProvider(auth) {
+    return Boolean(auth && typeof auth.getAccessToken === 'function');
+  }
+
+  function hasActiveSession(auth) {
+    return hasTokenProvider(auth) && (
+      typeof auth.isAuthenticated !== 'function' ||
+      auth.isAuthenticated()
     );
   }
 
   async function request(path, options, baseOverride) {
     const baseUrl = baseOverride || apiBase;
+    const auth = authProvider(baseOverride);
+    const aiRequest = Boolean(baseOverride && baseOverride === aiApiBase);
     if (!baseUrl) {
       throw new Error(baseOverride === undefined ? 'Backend Video Studio belum dikonfigurasi.' : 'Backend AI Debate belum dikonfigurasi.');
     }
-    if (!hasTokenProvider()) {
-      throw new Error('Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
+    if (!hasTokenProvider(auth)) {
+      throw new Error(aiRequest
+        ? 'Sesi tamu AI Debate belum tersedia. Aktifkan sesi pada panel Fully AI-Driven.'
+        : 'Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
     }
 
-    const token = await window.ADA_AUTH.getAccessToken();
-    const cookieAuth = Boolean(window.ADA_AUTH && window.ADA_AUTH.usesCookies);
+    const token = await auth.getAccessToken();
+    const cookieAuth = Boolean(auth && auth.usesCookies);
     if (!cookieAuth && (!token || typeof token !== 'string')) {
       throw new Error('Sesi login tidak tersedia. Silakan login kembali.');
     }
@@ -52,9 +61,9 @@
 
   window.ADAVideoStudioAPI = Object.freeze({
     isConfigured: function () { return Boolean(apiBase); },
-    isReady: function () { return Boolean(apiBase) && hasActiveSession(); },
+    isReady: function () { return Boolean(apiBase) && hasActiveSession(authProvider(undefined)); },
     isAIConfigured: function () { return Boolean(aiApiBase); },
-    isAIReady: function () { return Boolean(aiApiBase) && hasActiveSession(); },
+    isAIReady: function () { return Boolean(aiApiBase) && hasActiveSession(authProvider(aiApiBase)); },
     createProject: function (payload, idempotencyKey) {
       return request('/api/v1/video-projects', {
         method: 'POST',
