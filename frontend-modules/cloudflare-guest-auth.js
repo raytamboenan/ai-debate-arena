@@ -7,11 +7,11 @@
   var pending = null;
 
   function updateUI() {
-    var button = document.getElementById('auth-login-button');
-    var status = document.getElementById('auth-session-status');
+    var button = document.getElementById('ai-session-button');
+    var status = document.getElementById('ai-session-status');
     if (button) {
       button.disabled = !apiBase;
-      button.textContent = ready ? 'Keluar' : 'Aktifkan Sesi Tamu';
+      button.textContent = ready ? 'Akhiri Sesi Tamu' : 'Aktifkan Sesi Tamu';
     }
     if (status) {
       status.innerHTML = ready ? '<i></i> GUEST SESSION AKTIF' : '<i></i> SESI TAMU BELUM AKTIF';
@@ -68,22 +68,25 @@
   }
 
   function getAccessToken() {
-    if (!ready) throw new Error('Sesi tamu belum aktif. Silakan aktifkan sesi kembali.');
+    if (!ready) throw new Error('Sesi tamu belum aktif. Aktifkan sesi di panel Fully AI-Driven.');
     return null;
   }
 
-  document.getElementById('auth-login-button').addEventListener('click', function () {
-    var action = ready ? logout() : initialize();
-    Promise.resolve(action).catch(function (error) {
-      var toast = document.getElementById('toast');
-      if (toast) {
-        toast.textContent = error && error.message ? error.message : 'Sesi tamu gagal disiapkan.';
-        toast.classList.add('show');
-      }
+  var button = document.getElementById('ai-session-button');
+  if (button) {
+    button.addEventListener('click', function () {
+      var action = ready ? logout() : initialize();
+      Promise.resolve(action).catch(function (error) {
+        var toast = document.getElementById('toast');
+        if (toast) {
+          toast.textContent = error && error.message ? error.message : 'Sesi tamu gagal disiapkan.';
+          toast.classList.add('show');
+        }
+      });
     });
-  });
+  }
 
-  window.ADA_AUTH = Object.freeze({
+  window.ADA_AI_AUTH = Object.freeze({
     usesCookies: true,
     getAccessToken: getAccessToken,
     isAuthenticated: function () { return ready; },
@@ -93,6 +96,6 @@
     initialize: initialize
   });
 
-  // Lazy session creation keeps Manual mode completely independent of the API.
+  // Session creation is lazy: Manual mode never contacts the Cloudflare API.
   updateUI();
 })(window, document);
