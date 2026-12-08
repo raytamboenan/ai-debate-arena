@@ -1,9 +1,6 @@
 (function (window, document) {
   'use strict';
 
-  var authMode = document.querySelector('meta[name="ada-auth-mode"]');
-  if (authMode && authMode.content === 'cloudflare-guest') return;
-
   var accessToken = null;
   var expiresAt = 0;
   var tokenExpiryTimer = null;
