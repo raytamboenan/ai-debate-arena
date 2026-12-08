@@ -292,7 +292,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Music is optional, and no third-party track is generated or silently substituted.
 - Uploads require a commercial-use rights attestation and remain private to the project.
 
-### Phase 8 — Final Video Quality Assurance (implementation integrated, CI pending)
+### Phase 8 — Final Video Quality Assurance (merged to main; automated CI passed, real-media sign-off pending)
 
 **Repository paths**
 - api/src/renderer/quality.ts
@@ -312,10 +312,9 @@ This is the target structure, not a claim that these directories already exist. 
 - Added Studio render-stage, QA pass, and failure summaries.
 
 **Remaining work**
-1. Run CI against the synthetic FFmpeg master fixture.
-2. Review real Indonesian and English provider renders for avatar, camera, lip-sync, voice, music, subtitles, and judge overlays.
-3. Complete mobile/desktop playback and human visual/listening sign-off.
-4. Keep production pilot blocked until provider, rights/consent, resumability, and infrastructure gates are closed.
+1. Review real Indonesian and English provider renders for avatar, camera, lip-sync, voice, music, subtitles, and judge overlays.
+2. Complete mobile/desktop playback and human visual/listening sign-off.
+3. Keep production pilot blocked until provider, rights/consent, resumability, and infrastructure gates are closed.
 
 **Acceptance**
 - A malformed, truncated, silent, clipped, out-of-profile, or out-of-sync master is rejected.
