@@ -26,7 +26,7 @@ const MASTER_HEIGHT = 1080;
 const MASTER_FPS = 30;
 
 const runCommand: QualityCommandRunner = (command, args) => new Promise((resolve, reject) => {
-  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15 * 60 * 1000 });
   let stdout = '';
   let stderr = '';
   let outputExceeded = false;
@@ -207,8 +207,14 @@ export function inspectProbeDocument(
     fail('The rendered MP4 duration does not match the scene timeline within two frames.');
   }
 
-  const audioDurationSeconds = Number(audioStream.duration || durationSeconds);
-  if (Number.isFinite(audioDurationSeconds) && Math.abs(audioDurationSeconds - durationSeconds) > Math.max(0.25, 3 / fps)) {
+  const videoDurationSeconds = videoStream.duration === undefined ? durationSeconds : Number(videoStream.duration);
+  const audioDurationSeconds = audioStream.duration === undefined ? durationSeconds : Number(audioStream.duration);
+  if (!Number.isFinite(videoDurationSeconds) || videoDurationSeconds <= 0 ||
+      !Number.isFinite(audioDurationSeconds) || audioDurationSeconds <= 0) {
+    fail('The rendered audio/video stream durations could not be inspected.');
+  }
+  if (Math.abs(videoDurationSeconds - durationSeconds) > Math.max(0.25, 3 / fps) ||
+      Math.abs(audioDurationSeconds - durationSeconds) > Math.max(0.25, 3 / fps)) {
     fail('The rendered audio and video durations are out of sync.');
   }
 
