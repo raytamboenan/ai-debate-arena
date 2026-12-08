@@ -59,6 +59,10 @@ test('quality probe rejects wrong resolution, frame rate, missing audio, and tim
     ...validProbe,
     streams: validProbe.streams.map((stream) => stream.codec_type === 'audio' ? { ...stream, codec_name: 'mp3' } : stream)
   }), 60), /AAC encoding/);
+  assert.throws(() => inspectProbeDocument(JSON.stringify({
+    ...validProbe,
+    streams: validProbe.streams.map((stream) => stream.codec_type === 'audio' ? { ...stream, duration: '1.2' } : stream)
+  }), 60), /durations are out of sync/);
 });
 
 test('SRT writer emits real newlines rather than escaped backslash text', () => {
