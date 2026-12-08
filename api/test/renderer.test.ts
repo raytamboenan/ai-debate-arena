@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCaptionCues, toSrt } from '../src/renderer/captions.js';
-import { compositionDuration, normalizeScenes } from '../src/renderer/timeline.js';
+import { buildSceneTimeline, compositionDuration, normalizeScenes } from '../src/renderer/timeline.js';
+import { cameraPresentation, cameraTransform } from '../src/renderer/camera.js';
 import { validateRenderInput } from '../src/renderer/quality.js';
 
 test('caption cues use actual provider word timing and preserve order', () => {
@@ -50,7 +51,65 @@ test('preview selects opening, a speaker segment, and judge reveal', () => {
     { sceneId: 'closing', kind: 'closing', title: 'Closing', shotId: 'wide', durationMs: 1000 }
   ];
   const preview = normalizeScenes(scenes, {}, true);
-  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'judge-reveal', 'verdict']);
+  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'listener', 'judge-reveal', 'verdict']);
+});
+
+test('cinematic timeline overlaps cross-dissolves and inserts a black gap for fade-black transitions', () => {
+  const scenes = [
+    { sceneId: 'opening', kind: 'opening', durationMs: 2000, transition: 'cut' },
+    { sceneId: 'speaker', kind: 'speaker', durationMs: 2000, transition: 'cross-dissolve' },
+    { sceneId: 'listener', kind: 'listener', durationMs: 2000, transition: 'fade-black' }
+  ];
+  const timeline = buildSceneTimeline(scenes);
+  assert.equal(timeline[0]?.fromFrame, 0);
+  assert.equal(timeline[0]?.transitionOutFrames, 12);
+  assert.equal(timeline[1]?.fromFrame, 48);
+  assert.equal(timeline[1]?.transitionOutFrames, 6);
+  assert.equal(timeline[2]?.fromFrame, 78);
+  assert.equal(compositionDuration(scenes), 138);
+});
+
+test('camera presets provide close-up and split-screen framing with deterministic motion', () => {
+  const close = cameraPresentation({
+    sceneId: 'close', kind: 'speaker', title: 'Close', shotId: 'team-a-close', durationMs: 4000
+  });
+  assert.equal(close.layout, 'full');
+  assert.equal(close.baseScale, 1.14);
+  const split = cameraPresentation({
+    sceneId: 'split', kind: 'speaker', title: 'Two-shot', shotId: 'two-shot', durationMs: 4000
+  });
+  assert.equal(split.layout, 'split');
+  assert.equal(cameraTransform(0, 30, 'push-in', 1), 'translate3d(0.00px,0,0) scale(1.0000)');
+  assert.equal(cameraTransform(29, 30, 'pan-left', 1), 'translate3d(-24.00px,0,0) scale(1.0000)');
+});
+
+test('listener scene requires a matching team avatar reaction asset for final export', () => {
+  const scenes = [{
+    sceneId: 'listener-1', kind: 'listener', durationMs: 3000,
+    speakerTeam: 'B' as const, reaction: 'attentive' as const
+  }];
+  const avatarAssignments = { A: 'avatar-aria', B: 'avatar-marcus' };
+  assert.throws(
+    () => validateRenderInput({ scenes, assets: [], preview: false, avatarAssignments, listenerReactions: [] }),
+    /listener reaction clip/
+  );
+  assert.doesNotThrow(() => validateRenderInput({
+    scenes, assets: [], preview: true, avatarAssignments, listenerReactions: []
+  }));
+  const matching = [{
+    team: 'B' as const,
+    avatarId: 'avatar-marcus',
+    expression: 'attentive' as const,
+    videoPath: 'listener-b.mp4',
+    durationMs: 3000
+  }];
+  assert.doesNotThrow(() => validateRenderInput({
+    scenes, assets: [], preview: false, avatarAssignments, listenerReactions: matching
+  }));
+  assert.throws(() => validateRenderInput({
+    scenes, assets: [], preview: false, avatarAssignments,
+    listenerReactions: [{ ...matching[0]!, avatarId: 'avatar-wrong' }]
+  }), /listener reaction clip/);
 });
 
 test('final render requires verified lip-sync while preview can disclose an unverified clip', () => {
