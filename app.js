@@ -160,6 +160,7 @@
     if (view === 'results') renderResults();
     if (view === 'history') renderHistory();
     if (view === 'video-studio' && window.ADAVideoStudio) window.ADAVideoStudio.render();
+    if (window.ADAAIDebateUI) window.ADAAIDebateUI.onViewChange(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
