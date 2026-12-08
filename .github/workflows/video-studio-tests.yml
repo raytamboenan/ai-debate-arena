@@ -35,6 +35,7 @@ jobs:
         run: |
           node --check app.js
           node --check frontend-modules/api-client.js
+          node --check frontend-modules/oidc-auth.js
           node --check frontend-modules/ai-debate-ui.js
           node --check frontend-modules/judge-evaluations.js
           node --check frontend-modules/video-studio.js
