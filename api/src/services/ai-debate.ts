@@ -361,7 +361,7 @@ export class AIDebateService {
         matchId = row.match_id;
       } else {
         const reserved = await client.query<{ total: string }>(
-          "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
+          "SELECT (SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(COALESCE(actual_cost_usd, estimated_cost_usd)) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
         );
         const dailyReserved = Number(reserved.rows[0]?.total || 0);
         if (dailyReserved + configuration.estimatedMaxCostUsd > this.limits.dailyBudgetUsd) {
@@ -571,10 +571,10 @@ export class AIDebateService {
       }
 
       const reserved = await client.query<{ total: string }>(
-        "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
+        "SELECT (SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(COALESCE(actual_cost_usd, estimated_cost_usd)) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
       );
       const used = await client.query<{ total: string }>(
-        'SELECT COALESCE(SUM(estimated_cost_usd), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
+        'SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
         [matchId]
       );
       const remaining = Math.max(0, Number(match.estimated_max_cost_usd) - Number(used.rows[0]?.total || 0));
@@ -765,13 +765,13 @@ export class AIDebateService {
       }
       await client.query('SELECT guard_id FROM ai_debate_budget_guard WHERE guard_id = 1 FOR UPDATE');
       const dailyReserved = await client.query<{ total: string }>(
-        "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
+        "SELECT (SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(COALESCE(actual_cost_usd, estimated_cost_usd)) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
       );
       if (Number(dailyReserved.rows[0]?.total || 0) > this.limits.dailyBudgetUsd || this.limits.dailyBudgetUsd <= 0) {
         throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'The global daily AI debate budget has been reserved by active matches.');
       }
       const used = await client.query<{ total: string }>(
-        'SELECT COALESCE(SUM(estimated_cost_usd), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
+        'SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
         [matchId]
       );
       const nextTotal = Number(used.rows[0]?.total || 0) + profile.estimatedCostUsd;
