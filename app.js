@@ -367,7 +367,8 @@ ${transcript}`;
     const transcript = match.turns.map((turn, i) => {
       const team = teamFor(match, turn.team);
       const text = String(turn.response || '').trim();
-      const evaluationPanel = text && window.ADAJudgeEvaluations ? window.ADAJudgeEvaluations.render(turn) : '';
+      // Manual mode stays API-free. Automated response judges belong to the future AI mode only.
+      const evaluationPanel = text && matchMode(match) === 'ai' && window.ADAJudgeEvaluations ? window.ADAJudgeEvaluations.render(turn) : '';
       return `<article class="transcript-entry"><div class="transcript-entry-top"><span class="participant-symbol ${turn.team === 'A' ? 'a' : 'b'}">${turn.team}</span><strong>Ronde ${turn.round} · ${escapeHTML(turn.stage)}</strong><small>${escapeHTML(team.name)} · ${team.side} · ${escapeHTML(participantTypeLabel(team))}</small>${text ? `<button class="transcript-edit" type="button" data-edit-turn="${i}">Edit</button>` : ''}</div><p class="${text ? '' : 'empty-transcript'}">${text ? escapeHTML(text.length > 520 ? text.slice(0, 520) + '…' : text) : 'Menunggu respons peserta.'}</p>${evaluationPanel}</article>`;
     }).join('');
 
