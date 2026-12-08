@@ -155,7 +155,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const metrics = await deps.service.getOperationalMetrics();
     return {
       ...metrics,
-      renderAssetCache: deps.renderService?.getCacheStats() || metrics.renderAssetCache || null
+      renderAssetCache: metrics.renderAssetCache || deps.renderService?.getCacheStats() || null
     };
   });
 
