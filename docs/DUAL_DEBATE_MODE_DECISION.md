@@ -39,6 +39,8 @@ Fully AI-Driven is intended to automate the complete match:
 
 The final-match jury must be distinct from per-response quality indicators. A response-level score must never be treated as the match winner verdict.
 
+For the first implementation, use an adjustable technical ceiling of 10 rounds to prevent unbounded sessions. This is an initial safety guardrail, not a permanent product limit; the moderator may close a match after the minimum five rounds when the exchange is complete.
+
 All provider calls, API credentials, quotas, spending caps, retries, and audit records must be handled by the backend. Provider secrets must never be placed in browser code, HTML, localStorage, or exported match data. The system must show explicit pending/failed states and must never invent debate responses or scores.
 
 ## 4. Mode switching and data compatibility
