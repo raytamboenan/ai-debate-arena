@@ -86,3 +86,21 @@ export async function renderPendingSegments<T>(
   }
   return results;
 }
+
+export function assertRenderDurationWithinLimit(
+  durationInFrames: number,
+  maxDurationSeconds: number,
+  fps = 30
+): void {
+  if (!Number.isSafeInteger(durationInFrames) || durationInFrames < 1 ||
+      !Number.isFinite(maxDurationSeconds) || maxDurationSeconds < 1 ||
+      !Number.isFinite(fps) || fps < 1) {
+    throw new Error('Render duration limit inputs are invalid.');
+  }
+  if (durationInFrames > maxDurationSeconds * fps) {
+    throw Object.assign(
+      new Error('This debate exceeds the configured maximum render duration of ' + maxDurationSeconds + ' seconds.'),
+      { statusCode: 413, code: 'RENDER_DURATION_LIMIT' }
+    );
+  }
+}
