@@ -1,3 +1,5 @@
+import type { FinalVerdict, ResponseJudgeCard } from './judging.js';
+
 export type RendererAsset = {
   turnId: string | null;
   role: 'A' | 'B' | 'moderator';
@@ -31,5 +33,6 @@ export type RendererInput = {
   captionsEnabled: boolean;
   musicLevel: number;
   preview: boolean;
-  finalWinner?: string | null;
+  responseJudgeCards: ResponseJudgeCard[];
+  finalVerdict: FinalVerdict;
 };

@@ -9,12 +9,54 @@ import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
 import { renderToMp4 } from '../renderer/render.js';
 import { normalizeScenes } from '../renderer/timeline.js';
 import type { RendererAsset, RendererScene } from '../renderer/types.js';
+import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
+import { sha256Json } from '../hash.js';
+import { buildEvaluationContext } from './evaluations.js';
+import type { MatchSnapshotInput } from '../schemas.js';
 
 type AssetRow = { asset_id: string; kind: string; object_key: string; content_type: string; metadata: Record<string, unknown> };
+type ProjectSnapshotTurn = {
+  id: string;
+  round?: number;
+  stage?: string;
+  team: 'A' | 'B';
+  response: string;
+  responseVersion?: number;
+  judgeEvaluations?: { status?: string; responseHash?: string; judges?: unknown[] };
+};
+type ProjectSnapshot = {
+  id: string;
+  topic: string;
+  context?: string;
+  teamA: { name: string; side?: string };
+  teamB: { name: string; side?: string };
+  turns: ProjectSnapshotTurn[];
+  judges?: unknown[];
+};
 type ProjectRow = {
-  project_id: string; owner_id: string; config: Record<string, unknown>;
+  project_id: string; owner_id: string; match_id: string; config: Record<string, unknown>;
   scene_plan: RendererScene[]; scene_overrides: Record<string, Record<string, unknown>>;
-  snapshot: { topic: string; teamA: { name: string }; teamB: { name: string }; turns: Array<{ id: string; team: 'A' | 'B'; response: string }>; judges?: Array<Record<string, unknown>> };
+  snapshot: ProjectSnapshot;
+};
+type JudgeEvaluationRow = {
+  turn_id: string;
+  response_hash: string;
+  batch_status: string;
+  mode: 'automated' | 'manual';
+  judge_id: string | null;
+  provider: string | null;
+  model: string | null;
+  source: 'ai' | 'manual' | null;
+  judge_status: string | null;
+  scores: Record<string, unknown> | null;
+  total: number | null;
+  rationale: string | null;
+  error_message: string | null;
+};
+type JudgeBatchSnapshot = {
+  responseHash: string;
+  status: string;
+  judges: Array<Record<string, unknown>>;
 };
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -26,8 +68,9 @@ export class VideoRenderService {
     const project = await this.loadProject(ownerId, projectId);
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
     const assets = await this.loadAssets(ownerId, projectId);
+    const judging = await this.loadJudgeData(ownerId, project);
     this.preflight(scenes, assets, type === 'preview');
-    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config });
+    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config, judging });
     const client = await this.pool.connect();
     let jobId: string;
     let isNew = false;
@@ -62,7 +105,7 @@ export class VideoRenderService {
 
   private async loadProject(ownerId: string, projectId: string): Promise<ProjectRow> {
     const result = await this.pool.query<ProjectRow>(
-      "SELECT p.project_id,p.owner_id,p.config,p.scene_plan,p.scene_overrides,s.snapshot FROM video_projects p JOIN match_snapshots s ON s.project_id=p.project_id WHERE p.project_id=$1 AND p.owner_id=$2",
+      "SELECT p.project_id,p.owner_id,p.match_id,p.config,p.scene_plan,p.scene_overrides,s.snapshot FROM video_projects p JOIN match_snapshots s ON s.project_id=p.project_id WHERE p.project_id=$1 AND p.owner_id=$2",
       [projectId, ownerId]
     );
     if (!result.rows[0]) throw Object.assign(new Error('Video project not found.'), { statusCode: 404, code: 'PROJECT_NOT_FOUND' });
@@ -75,6 +118,69 @@ export class VideoRenderService {
       [projectId, ownerId]
     );
     return result.rows;
+  }
+
+  private async loadJudgeData(ownerId: string, project: ProjectRow) {
+    const result = await this.pool.query<JudgeEvaluationRow>(
+      `WITH latest_batches AS (
+         SELECT DISTINCT ON (turn_id) batch_id, turn_id, response_hash, mode, status
+         FROM judge_evaluation_batches
+         WHERE owner_id = $1 AND match_id = $2
+         ORDER BY turn_id, created_at DESC, batch_id DESC
+       )
+       SELECT b.turn_id, b.response_hash, b.mode, b.status AS batch_status,
+              e.judge_id, e.provider, e.model, e.source, e.status AS judge_status,
+              e.scores, e.total, e.rationale, e.error_message
+       FROM latest_batches b
+       LEFT JOIN judge_evaluations e
+         ON e.batch_id = b.batch_id AND e.owner_id = $1
+       ORDER BY b.turn_id, e.judge_id`,
+      [ownerId, project.match_id]
+    );
+    const batches = new Map<string, JudgeBatchSnapshot>();
+    for (const row of result.rows) {
+      let batch = batches.get(row.turn_id);
+      if (!batch) {
+        batch = { responseHash: row.response_hash.trim(), status: row.batch_status, judges: [] };
+        batches.set(row.turn_id, batch);
+      }
+      if (row.judge_id) {
+        batch.judges.push({
+          judgeId: row.judge_id,
+          provider: row.provider,
+          model: row.model,
+          source: row.source,
+          status: row.judge_status,
+          scores: row.scores,
+          total: row.total,
+          rationale: row.rationale,
+          error: row.error_message
+        });
+      }
+    }
+
+    const responseJudgeCards = project.scene_plan
+      .filter((scene) => scene.kind === 'judge-reveal' && Boolean(scene.sourceTurnId))
+      .map((scene) => {
+        const turn = project.snapshot.turns.find((item) => item.id === scene.sourceTurnId);
+        if (!turn) return null;
+        const context = buildEvaluationContext(
+          project.snapshot as unknown as MatchSnapshotInput,
+          project.match_id,
+          turn.id
+        );
+        const expectedHash = sha256Json(context);
+        const databaseBatch = batches.get(turn.id);
+        const evaluation = resolveResponseEvaluation(expectedHash, databaseBatch, turn.judgeEvaluations);
+        const speakerName = turn.team === 'A' ? project.snapshot.teamA.name : project.snapshot.teamB.name;
+        return buildResponseJudgeCard(turn, evaluation, speakerName);
+      })
+      .filter((card): card is NonNullable<typeof card> => card !== null);
+
+    return {
+      responseJudgeCards,
+      finalVerdict: buildFinalVerdict(project.snapshot)
+    };
   }
 
   private preflight(scenes: RendererScene[], rows: AssetRow[], preview = false) {
@@ -108,6 +214,7 @@ export class VideoRenderService {
     const preview = type === 'preview';
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, preview);
     const rows = await this.loadAssets(ownerId, projectId);
+    const judging = await this.loadJudgeData(ownerId, project);
     this.preflight(scenes, rows, preview);
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
@@ -149,7 +256,10 @@ export class VideoRenderService {
         scenes, assets: rendererAssets,
         captionsEnabled: captions.enabled !== false,
         musicLevel: Number(music.level || 0),
-        preview, finalWinner: null, outputDirectory
+        preview,
+        responseJudgeCards: judging.responseJudgeCards,
+        finalVerdict: judging.finalVerdict,
+        outputDirectory
       }, async (progress) => {
         await this.pool.query("UPDATE render_jobs SET stage='rendering',progress=$2,updated_at=NOW() WHERE job_id=$1", [jobId, Math.min(99, progress)]);
       });
