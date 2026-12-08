@@ -709,7 +709,7 @@ async function runFinalJudges(env, match, turns) {
 
 async function publishFinalVerdict(env, match, turns) {
   const result = await env.DB.prepare(
-    "SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY judge_id ASC"
+    "SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END"
   ).bind(match.match_id).all();
   const judges = result.results || [];
   if (judges.length !== 5 || judges.some((judge) => judge.status !== "completed" || !judge.scores_json)) {
