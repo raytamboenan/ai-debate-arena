@@ -22,12 +22,12 @@ The initial application limits are:
 - 5-round minimum, 10-round maximum.
 - One queue consumer at a time.
 - No external model API keys and no paid-provider fallback.
-- The API reports estimated and actual monetary spend as USD 0 only while operating inside the Cloudflare Free allocation. This does not mean unlimited inference.
+- The API reports estimated and actual monetary spend as USD 0 only while operating inside the Cloudflare Free allocation. This does not mean unlimited inference. Workers Free HTTP requests have a 10 ms CPU limit; queue consumers have a 15-minute wall-clock ceiling and a default 30-second CPU ceiling. Daily Free-plan quotas fail closed rather than switching to paid usage.
 
 Cloudflare Free plan reference limits:
 - Workers: 100,000 requests/day and 10 ms CPU time per invocation.
-- D1: 5 million rows read/day, 100,000 rows written/day, and 5 GB total storage.
-- Queues: 10,000 standard operations/day.
+- D1: 5 million rows read/day, 100,000 rows written/day, 500 MB maximum per database, and 5 GB total account storage.
+- Queues: 10,000 standard operations/day; Free-plan message retention is 24 hours.
 - R2 Standard: 10 GB-month storage, 1 million Class A operations/month, 10 million Class B operations/month, and free egress.
 
 Official references:
