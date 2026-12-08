@@ -525,11 +525,17 @@ async function runModel(env, systemPrompt, userPrompt, maxTokens, jsonMode = fal
   return String(text).trim();
 }
 
-async function loadTurns(env, matchId) {
-  const result = await env.DB.prepare(
-    "SELECT * FROM ai_debate_turns WHERE match_id = ? ORDER BY sequence_number ASC"
-  ).bind(matchId).all();
-  return result.results || [];
+async function loadMatchArtifacts(env, matchId) {
+  const [turnResult, reviewResult, judgeResult] = await env.DB.batch([
+    env.DB.prepare("SELECT * FROM ai_debate_turns WHERE match_id = ? ORDER BY sequence_number ASC").bind(matchId),
+    env.DB.prepare("SELECT * FROM ai_debate_round_reviews WHERE match_id = ? ORDER BY round_number ASC").bind(matchId),
+    env.DB.prepare("SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END").bind(matchId)
+  ]);
+  return {
+    turns: turnResult.results || [],
+    reviews: reviewResult.results || [],
+    judges: judgeResult.results || []
+  };
 }
 
 async function ensureNotCancelled(env, matchId) {
@@ -537,62 +543,73 @@ async function ensureNotCancelled(env, matchId) {
   return Boolean(row && row.status === "cancelled");
 }
 
-async function addTurn(env, match, round, stage, team, turns, instruction) {
-  const existing = await env.DB.prepare(
-    "SELECT * FROM ai_debate_turns WHERE match_id = ? AND round_number = ? AND team = ? AND stage = ?"
-  ).bind(match.match_id, round, team, stage).first();
-  if (existing) return existing;
-  if (await ensureNotCancelled(env, match.match_id)) return null;
-
-  const side = sideForTeam(match, team);
-  const teamName = team === "A" ? "Team A" : "Team B";
-  const previous = transcriptText(turns);
+async function addTurnPair(env, match, round, stage, turns, instructions, status) {
+  const newRows = [];
   const language = match.language === "en" ? "English" : "Bahasa Indonesia";
-  const systemPrompt = [
-    "You are " + teamName + ", an elite competitive debate speaker.",
-    "You defend the " + side + " side of the motion. Speak only for your assigned side.",
-    "Language: " + language + ".",
-    "Be rigorous, persuasive, respectful, and specific. Distinguish evidence from inference.",
-    "Never fabricate citations, studies, statistics, quotations, or named sources. State uncertainty when facts cannot be verified.",
-    "Address the strongest material arguments from the opposing team. Avoid repeating earlier points.",
-    "Return only the spoken debate statement, without JSON or a prefatory explanation."
-  ].join(" ");
-  const userPrompt = [
-    "MOTION: " + match.topic,
-    match.additional_context ? "ADDITIONAL CONTEXT: " + match.additional_context : "",
-    "STAGE: " + stage,
-    "ROUND: " + round,
-    "YOUR SIDE: " + side,
-    "TASK: " + instruction,
-    previous ? "TRANSCRIPT SO FAR:\n" + previous : "No previous turns."
-  ].filter(Boolean).join("\n\n");
-  const response = await runModel(env, systemPrompt, userPrompt, stage === "opening" || stage === "closing" ? 480 : 420, false);
-  if (response.length < 80) throw new Error("Generated debate statement was too short to publish.");
-  const sequence = await env.DB.prepare(
-    "SELECT COALESCE(MAX(sequence_number), 0) + 1 AS next_sequence FROM ai_debate_turns WHERE match_id = ?"
-  ).bind(match.match_id).first();
-  const row = {
-    turn_id: crypto.randomUUID(),
-    match_id: match.match_id,
-    sequence_number: Number(sequence.next_sequence),
-    round_number: round,
-    stage,
-    team,
-    speaker_name: team === "A" ? "AI Debater A" : "AI Debater B",
-    side,
-    response: response.slice(0, 12000),
-    claims_requiring_verification_json: "[]",
-    created_at: nowIso()
-  };
-  await env.DB.prepare(
-    "INSERT INTO ai_debate_turns (turn_id, match_id, sequence_number, round_number, stage, team, speaker_name, side, response, claims_requiring_verification_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(row.turn_id, row.match_id, row.sequence_number, row.round_number, row.stage, row.team, row.speaker_name, row.side, row.response, row.claims_requiring_verification_json, row.created_at).run();
-  turns.push(row);
-  await env.DB.prepare(
-    "UPDATE ai_debate_matches SET current_round = MAX(current_round, ?), updated_at = ? WHERE match_id = ?"
-  ).bind(Math.min(round, 10), nowIso(), match.match_id).run();
-  await addEvent(env, match.match_id, "turn.created", { round, stage, team });
-  return row;
+
+  for (const team of ["A", "B"]) {
+    const existing = turns.find((turn) =>
+      turn.round_number === round && turn.team === team && turn.stage === stage
+    );
+    if (existing) continue;
+
+    const side = sideForTeam(match, team);
+    const teamName = team === "A" ? "Team A" : "Team B";
+    const previous = transcriptText(turns);
+    const systemPrompt = [
+      "You are " + teamName + ", an elite competitive debate speaker.",
+      "You defend the " + side + " side of the motion. Speak only for your assigned side.",
+      "Language: " + language + ".",
+      "Be rigorous, persuasive, respectful, and specific. Distinguish evidence from inference.",
+      "Never fabricate citations, studies, statistics, quotations, or named sources. State uncertainty when facts cannot be verified.",
+      "Address the strongest material arguments from the opposing team. Avoid repeating earlier points.",
+      "Return only the spoken debate statement, without JSON or a prefatory explanation."
+    ].join(" ");
+    const userPrompt = [
+      "MOTION: " + match.topic,
+      match.additional_context ? "ADDITIONAL CONTEXT: " + match.additional_context : "",
+      "STAGE: " + stage,
+      "ROUND: " + round,
+      "YOUR SIDE: " + side,
+      "TASK: " + instructions[team],
+      previous ? "TRANSCRIPT SO FAR:\n" + previous : "No previous turns."
+    ].filter(Boolean).join("\n\n");
+    const response = await runModel(env, systemPrompt, userPrompt, stage === "opening" || stage === "closing" ? 480 : 420, false);
+    if (response.length < 80) throw new Error("Generated debate statement was too short to publish.");
+
+    const row = {
+      turn_id: crypto.randomUUID(),
+      match_id: match.match_id,
+      sequence_number: turns.length + 1,
+      round_number: round,
+      stage,
+      team,
+      speaker_name: team === "A" ? "AI Debater A" : "AI Debater B",
+      side,
+      response: response.slice(0, 12000),
+      claims_requiring_verification_json: "[]",
+      created_at: nowIso()
+    };
+    turns.push(row);
+    newRows.push(row);
+  }
+
+  if (newRows.length) {
+    const statements = [];
+    for (const row of newRows) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO ai_debate_turns (turn_id, match_id, sequence_number, round_number, stage, team, speaker_name, side, response, claims_requiring_verification_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(row.turn_id, row.match_id, row.sequence_number, row.round_number, row.stage, row.team, row.speaker_name, row.side, row.response, row.claims_requiring_verification_json, row.created_at));
+      statements.push(env.DB.prepare(
+        "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'turn.created', ?, ?)"
+      ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ round, stage, team: row.team }), nowIso()));
+    }
+    statements.push(env.DB.prepare(
+      "UPDATE ai_debate_matches SET current_round = MAX(current_round, ?), status = ?, updated_at = ? WHERE match_id = ?"
+    ).bind(Math.min(round, 10), status || "running", nowIso(), match.match_id));
+    await env.DB.batch(statements);
+  }
+  return newRows;
 }
 
 async function reviewRound(env, match, round, turns) {
