@@ -72,6 +72,22 @@ export class VideoRenderService {
     this.assetCache = new LocalRenderAssetCache(appConfig.videoRenderCacheDir, appConfig.videoRenderCacheMaxBytes);
   }
 
+  private async recordEvent(
+    jobId: string,
+    ownerId: string,
+    eventType: 'render_queued' | 'render_started' | 'segment_started' | 'segment_completed' |
+      'segment_reused' | 'segment_failed' | 'render_assembled' | 'quality_passed' |
+      'render_completed' | 'render_failed' | 'render_cancelled' | 'worker_stalled',
+    severity: 'debug' | 'info' | 'warn' | 'error',
+    message: string,
+    details: Record<string, unknown> = {}
+  ) {
+    await this.pool.query(
+      'INSERT INTO render_job_events (job_id,owner_id,event_type,severity,message,details) VALUES ($1,$2,$3,$4,$5,$6::jsonb)',
+      [jobId, ownerId, eventType, severity, message, JSON.stringify(details)]
+    );
+  }
+
   async requestRender(ownerId: string, projectId: string, type: 'preview' | 'render') {
     const project = await this.loadProject(ownerId, projectId);
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
@@ -110,6 +126,7 @@ export class VideoRenderService {
       const old = await this.queue.getJob(queueJobId);
       if (old) await old.remove().catch(() => undefined);
       await this.queue.add('render-video', { jobId, ownerId, projectId } satisfies VideoRenderJobPayload, { jobId: queueJobId });
+      await this.recordEvent(jobId, ownerId, 'render_queued', 'info', 'Render job entered the background queue.', { type, queueJobId });
     }
     return { job: await this.getJob(ownerId, jobId) };
   }
@@ -421,6 +438,9 @@ export class VideoRenderService {
       }
 
       await this.pool.query("UPDATE render_jobs SET status='running',stage='composing',progress=5,started_at=COALESCE(started_at,NOW()),attempt_count=attempt_count+1,updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
+      await this.recordEvent(jobId, ownerId, 'render_started', 'info', 'Render worker started processing the immutable project snapshot.', {
+        durationInFrames, segmentCount: segmentPlan.segments.length
+      });
       const captions = (config.captions || {}) as { enabled?: boolean };
       const outputDirectory = path.join(temporary, 'output');
       const rendered = await renderToMp4({
@@ -464,6 +484,9 @@ export class VideoRenderService {
                WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
               [jobId, ownerId, segment.index]
             );
+            await this.recordEvent(jobId, ownerId, 'segment_started', 'info', 'Render segment started.', {
+              segmentIndex: segment.index, startFrame: segment.startFrame, endFrame: segment.endFrame
+            });
           },
           onSegmentCompleted: async (segment, output: RenderSegmentOutput) => {
             const [videoBody, audioBody] = await Promise.all([
@@ -482,11 +505,18 @@ export class VideoRenderService {
                WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
               [jobId, ownerId, segment.index, videoHash, audioHash, videoBody.length, audioBody.length]
             );
+            await this.recordEvent(jobId, ownerId, 'segment_completed', 'info', 'Render segment checkpoint stored and verified.', {
+              segmentIndex: segment.index, startFrame: segment.startFrame, endFrame: segment.endFrame,
+              videoBytes: videoBody.length, audioBytes: audioBody.length, videoSha256: videoHash, audioSha256: audioHash
+            });
           },
           onSegmentReused: async (segment) => {
             await this.pool.query(
               'UPDATE render_segments SET updated_at=NOW() WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3 AND status=\'completed\'',
               [jobId, ownerId, segment.index]
+            await this.recordEvent(jobId, ownerId, 'segment_reused', 'info', 'Verified render segment reused from a previous attempt.', {
+              segmentIndex: segment.index, startFrame: segment.startFrame, endFrame: segment.endFrame
+            });
             );
           },
           onSegmentFailed: async (segment, error) => {
@@ -496,6 +526,10 @@ export class VideoRenderService {
                WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
               [jobId, ownerId, segment.index, error.message.slice(0, 500)]
             );
+            await this.recordEvent(jobId, ownerId, 'segment_failed', 'error', 'Render segment failed and is eligible for retry.', {
+              segmentIndex: segment.index, startFrame: segment.startFrame, endFrame: segment.endFrame,
+              error: error.message.slice(0, 500)
+            });
           }
         }
       }, async (progress) => {
@@ -508,6 +542,13 @@ export class VideoRenderService {
             projectId, ownerId
           ]);
         }
+      });
+      await this.recordEvent(jobId, ownerId, 'render_assembled', 'info', 'All render segments were assembled into the master video.', {
+        durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes
+      });
+      await this.recordEvent(jobId, ownerId, 'quality_passed', 'info', 'Final MP4, audio, subtitle, and thumbnail checks passed.', {
+        profile: rendered.qualityReport.profile, checkedAt: rendered.qualityReport.checkedAt,
+        segmentCount: segmentPlan.segments.length
       });
       const outputs = [
         { path: rendered.mp4Path, kind: 'render_output', name: preview ? 'preview.mp4' : 'final.mp4', type: 'video/mp4' },
@@ -527,6 +568,9 @@ export class VideoRenderService {
       const result = { ...resultAssets, durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes, qualityReport: rendered.qualityReport };
       await this.pool.query("UPDATE render_jobs SET status='completed',stage='completed',progress=100,result=$3::jsonb,completed_at=NOW(),updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId, JSON.stringify(result)]);
       await this.pool.query("UPDATE video_projects SET status='completed',preview_state=$2,updated_at=NOW() WHERE project_id=$1 AND owner_id=$3", [projectId, preview ? 'generated' : 'rendered', ownerId]);
+      await this.recordEvent(jobId, ownerId, 'render_completed', 'info', 'Render completed and output assets were published.', {
+        durationInFrames: rendered.durationInFrames, sizeBytes: rendered.sizeBytes, outputAssetCount: outputs.length
+      });
       return result;
     } finally {
       await Promise.all(cacheLeases.map((lease) => lease.release().catch(() => undefined)));
@@ -536,6 +580,12 @@ export class VideoRenderService {
 
   async markFailure(jobId: string, error: Error) {
     const errorCode = error instanceof RenderQualityError ? error.code : 'RENDER_FAILED';
+    const owner = await this.pool.query<{ owner_id: string }>('SELECT owner_id FROM render_jobs WHERE job_id=$1', [jobId]);
+    if (owner.rows[0]) {
+      await this.recordEvent(jobId, owner.rows[0].owner_id, 'render_failed', 'error', 'Render job exhausted its retry policy.', {
+        errorCode, message: error.message.slice(0, 500)
+      }).catch(() => undefined);
+    }
     await this.pool.query("UPDATE render_jobs SET status='failed',stage='failed',error_code=$2,error_message=$3,updated_at=NOW() WHERE job_id=$1 AND job_type IN ('preview','render') AND status <> 'completed'", [jobId, errorCode, error.message.slice(0, 500)]);
     await this.pool.query("UPDATE video_projects SET status='needs_attention',updated_at=NOW() WHERE render_job_id=$1", [jobId]);
   }
