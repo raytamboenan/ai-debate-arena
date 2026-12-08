@@ -79,8 +79,11 @@ test('browser UI contains no provider API keys or token persistence', () => {
 
 test('Cloudflare guest sessions are cookie-backed and lazy so Manual mode stays API-free', () => {
   assert.match(indexSource, /frontend-modules\\/cloudflare-guest-auth\\.js/);
-  assert.match(indexSource, /ada-auth-mode" content="cloudflare-guest"/);
+  assert.match(indexSource, /id="ai-session-button"/);
+  assert.match(indexSource, /id="ai-session-status"/);
   assert.match(guestAuth, /usesCookies: true/);
+  assert.match(guestAuth, /window\.ADA_AI_AUTH/);
+  assert.doesNotMatch(guestAuth, /window\.ADA_AUTH\s*=/);
   assert.match(guestAuth, /credentials: 'include'/);
   assert.match(guestAuth, /Aktifkan Sesi Tamu/);
   assert.doesNotMatch(guestAuth, /void initialize\\(\\)/);
