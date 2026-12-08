@@ -1050,7 +1050,6 @@ ${transcript}`;
       '</strong></div><div class="progress-track"><div class="progress-fill" style="width:' + progress + '%"></div></div><small>Estimasi maksimum: ' +
       aiMoney(current.estimatedMaxCostUsd) + ' · Estimasi penggunaan: ' + aiMoney(current.estimatedCostUsd) + '</small>' +
       (current.error ? '<p class="ai-judge-error">' + escapeHTML(current.error) + '</p>' : '') + '</div>' +
-      (verdictReady ? verdictHTML : verdictHTML) +
       '<div class="ai-match-columns"><section><div class="panel-heading"><div><h3>Transkrip debat</h3><p>Opening, argumentasi, final exchange, dan closing statement.</p></div></div>' +
       (turnHTML || '<div class="panel ai-match-loading"><span class="spinner"></span><p>Menunggu respons pertama dari debater AI...</p></div>') +
       '</section><aside><div class="panel-heading"><div><h3>Keputusan moderator</h3><p>Kontrol babak dan keseimbangan kesempatan.</p></div></div>' +
@@ -1120,8 +1119,8 @@ ${transcript}`;
     activeAIDebateId = matchId;
     activeAIDebate = null;
     setView('ai-debate');
+    startAIDebatePolling();
     await refreshAIDebate();
-    if (activeAIDebate && !aiTerminalStatus(activeAIDebate.status)) startAIDebatePolling();
   }
 
   async function handleAIDebateAction(action) {
