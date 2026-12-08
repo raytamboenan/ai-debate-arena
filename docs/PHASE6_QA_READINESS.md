@@ -48,23 +48,23 @@
 
 ## Release blockers found during QA
 
-These are not safe to describe as completed merely because the renderer can produce an MP4.
+The score-card and final-verdict data binding is implemented in this branch. The remaining production blockers are:
 
-1. **Judge reveal data binding:** the current composition does not yet bind each response's five independent judge scores and rationales into a complete on-screen score card.
-2. **Final verdict data binding:** the render service currently supplies no final winner to the composition. The output must remain neutral/unavailable until the existing final jury result is explicitly mapped and validated.
-3. **Listener reaction media:** Phase 4 currently generates active-speaker clips and moderator voice-only narration. Listener idle/reaction assets are not yet generated or wired into rendering.
-4. **Cinematic camera grammar:** scene `shotId` and `transition` values are normalized, but the current composition does not yet interpret the full establishing, close-up, two-shot, reaction, overlay, and transition grammar.
-5. **Music/audio mix:** a music-level setting is passed into the renderer, but a music-bed asset and ducking/mix pipeline are not implemented.
-6. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
-7. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
-8. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
-9. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.
+1. **Listener reaction media:** Phase 4 currently generates active-speaker clips and moderator voice-only narration. Listener idle/reaction assets are not yet generated or wired into rendering.
+2. **Cinematic camera grammar:** scene `shotId` and `transition` values are normalized, but the current composition does not yet interpret the full establishing, close-up, two-shot, reaction, overlay, and transition grammar.
+3. **Music/audio mix:** a music-level setting is passed into the renderer, but a music-bed asset and ducking/mix pipeline are not implemented.
+4. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
+5. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
+6. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
+7. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.
 
 ## Go / no-go decision
 
 **No-go for general availability and production pilot at this point.**
 
-The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.\n\nA limited pilot may begin only after:
+The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.
+
+A limited pilot may begin only after:
 - the remaining cinematic, reaction-media, music, output-verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
 - a real Indonesian and English provider benchmark passes;
 - all avatar/voice profiles have documented rights and consent approval;
