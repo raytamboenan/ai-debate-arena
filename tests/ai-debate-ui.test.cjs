@@ -46,6 +46,7 @@ test('UI withholds the winner until five completed judges and a completed verdic
   assert.match(aiUI, /completedJudges === 5/);
   assert.match(aiUI, /status === 'completed'/);
   assert.match(aiUI, /Pemenang belum diumumkan/);
+  assert.match(aiUI, /budget harian global/);
 });
 
 test('AI match UI supports polling, history, cancellation, and recovery', () => {
