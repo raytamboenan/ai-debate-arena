@@ -37,7 +37,10 @@
 | Missing moderator narration | Renderer preflight test | Existing coverage |
 | Caption timing and SRT output | Renderer unit test | Existing coverage |
 | Preview scene selection | Renderer unit test | API CI pending |
-| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |\n| Response-level five-judge score card | Judge data normalization and Remotion reveal | New tests, CI pending |\n| Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | New tests, CI pending |\n| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | New test, CI pending |
+| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |
+| Response-level five-judge score card | Judge data normalization and Remotion reveal | New tests, CI pending |
+| Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | New tests, CI pending |
+| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | New test, CI pending |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
