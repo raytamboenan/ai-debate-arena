@@ -386,6 +386,13 @@
     setNavigator: function (callback) { navigator = typeof callback === 'function' ? callback : function () {}; },
     renderSetup: renderSetup,
     renderMatch: renderMatch,
-    openMatch: openMatch
+    openMatch: openMatch,
+    onViewChange: function (view) {
+      if (view !== 'ai-debate') {
+        stopPolling();
+      } else if (activeMatchId && activeMatch && !isTerminal(activeMatch.status)) {
+        startPolling();
+      }
+    }
   });
 })(window, document);
