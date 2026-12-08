@@ -662,7 +662,7 @@ async function reviewRound(env, match, round, turns, reviews) {
   return row;
 }
 
-async function runFinalJudges(env, match, turns) {
+async function runFinalJudges(env, match, turns, judges) {
   const transcript = transcriptText(turns);
   const language = match.language === "en" ? "English" : "Bahasa Indonesia";
   const judgeLenses = [
@@ -673,24 +673,39 @@ async function runFinalJudges(env, match, turns) {
     "You are Judge 5, a specialist in clarity, structure, communication, and persuasive effectiveness."
   ];
 
-  for (const judgeId of JUDGE_IDS) {
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO ai_debate_final_judges (evaluation_id, match_id, judge_id, model, status, attempt_count, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)"
-    ).bind(crypto.randomUUID(), match.match_id, judgeId, env.AI_MODEL || DEFAULT_MODEL, nowIso(), nowIso()).run();
-  }
+  const createStatements = JUDGE_IDS.map((judgeId) => env.DB.prepare(
+    "INSERT OR IGNORE INTO ai_debate_final_judges (evaluation_id, match_id, judge_id, model, status, attempt_count, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)"
+  ).bind(crypto.randomUUID(), match.match_id, judgeId, env.AI_MODEL || DEFAULT_MODEL, nowIso(), nowIso()));
+  createStatements.push(env.DB.prepare(
+    "UPDATE ai_debate_matches SET status = 'judging', updated_at = ? WHERE match_id = ?"
+  ).bind(nowIso(), match.match_id));
+  await env.DB.batch(createStatements);
 
   for (let index = 0; index < JUDGE_IDS.length; index += 1) {
     const judgeId = JUDGE_IDS[index];
-    const existing = await env.DB.prepare(
-      "SELECT status FROM ai_debate_final_judges WHERE match_id = ? AND judge_id = ?"
-    ).bind(match.match_id, judgeId).first();
-    if (existing && existing.status === "completed") continue;
+    let judge = judges.find((item) => item.judge_id === judgeId);
+    if (!judge) {
+      judge = {
+        evaluation_id: crypto.randomUUID(),
+        match_id: match.match_id,
+        judge_id: judgeId,
+        model: env.AI_MODEL || DEFAULT_MODEL,
+        status: "pending",
+        attempt_count: 0,
+        created_at: nowIso(),
+        updated_at: nowIso()
+      };
+      judges.push(judge);
+    }
+    if (judge.status === "completed") continue;
 
-    const now = nowIso();
+    const runningAt = nowIso();
     await env.DB.prepare(
-      "INSERT INTO ai_debate_final_judges (evaluation_id, match_id, judge_id, model, status, attempt_count, created_at, updated_at) VALUES (?, ?, ?, ?, 'running', 1, ?, ?) " +
-      "ON CONFLICT(match_id, judge_id) DO UPDATE SET status = 'running', attempt_count = attempt_count + 1, error_message = NULL, updated_at = excluded.updated_at"
-    ).bind(crypto.randomUUID(), match.match_id, judgeId, env.AI_MODEL || DEFAULT_MODEL, now, now).run();
+      "UPDATE ai_debate_final_judges SET status = 'running', attempt_count = attempt_count + 1, error_message = NULL, updated_at = ? WHERE match_id = ? AND judge_id = ?"
+    ).bind(runningAt, match.match_id, judgeId).run();
+    judge.status = "running";
+    judge.attempt_count = Number(judge.attempt_count || 0) + 1;
+    judge.updated_at = runningAt;
 
     const systemPrompt = [
       judgeLenses[index],
@@ -717,14 +732,42 @@ async function runFinalJudges(env, match, turns) {
       const rationale = String(parsed.rationale || "Independent rubric evaluation completed.").slice(0, 3000);
       const reasons = Array.isArray(parsed.keyReasons) ? parsed.keyReasons.slice(0, 8) : [];
       const completed = nowIso();
-      await env.DB.prepare(
-        "UPDATE ai_debate_final_judges SET status = 'completed', scores_json = ?, total_a = ?, total_b = ?, rationale = ?, key_reasons_json = ?, error_message = NULL, completed_at = ?, updated_at = ? WHERE match_id = ? AND judge_id = ?"
-      ).bind(JSON.stringify({ teamA: scoresA, teamB: scoresB }), totalScore(scoresA), totalScore(scoresB), rationale, JSON.stringify(reasons), completed, completed, match.match_id, judgeId).run();
-      await addEvent(env, match.match_id, "judge.completed", { judgeId });
+      const scoresJson = JSON.stringify({ teamA: scoresA, teamB: scoresB });
+      const totalA = totalScore(scoresA);
+      const totalB = totalScore(scoresB);
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE ai_debate_final_judges SET status = 'completed', scores_json = ?, total_a = ?, total_b = ?, rationale = ?, key_reasons_json = ?, error_message = NULL, completed_at = ?, updated_at = ? WHERE match_id = ? AND judge_id = ?"
+        ).bind(scoresJson, totalA, totalB, rationale, JSON.stringify(reasons), completed, completed, match.match_id, judgeId),
+        env.DB.prepare(
+          "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'judge.completed', ?, ?)"
+        ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ judgeId }), completed)
+      ]);
+      Object.assign(judge, {
+        status: "completed",
+        scores_json: scoresJson,
+        total_a: totalA,
+        total_b: totalB,
+        rationale,
+        key_reasons_json: JSON.stringify(reasons),
+        error_message: null,
+        completed_at: completed,
+        updated_at: completed
+      });
     } catch (error) {
-      await env.DB.prepare(
-        "UPDATE ai_debate_final_judges SET status = 'failed', error_message = ?, updated_at = ? WHERE match_id = ? AND judge_id = ?"
-      ).bind(String(error && error.message ? error.message : "Judge failed").slice(0, 1000), nowIso(), match.match_id, judgeId).run();
+      const errorMessage = String(error && error.message ? error.message : "Judge failed").slice(0, 1000);
+      const failedAt = nowIso();
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE ai_debate_final_judges SET status = 'failed', error_message = ?, updated_at = ? WHERE match_id = ? AND judge_id = ?"
+        ).bind(errorMessage, failedAt, match.match_id, judgeId),
+        env.DB.prepare(
+          "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'judge.failed', ?, ?)"
+        ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ judgeId }), failedAt)
+      ]);
+      judge.status = "failed";
+      judge.error_message = errorMessage;
+      judge.updated_at = failedAt;
       throw error;
     }
   }
