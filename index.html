@@ -7,13 +7,19 @@
   <meta name="ada-video-studio" content="enabled">
   <meta name="ada-video-api-base" content="">
   <meta name="ada-ai-api-base" content="">
+  <meta name="ada-auth-issuer" content="">
+  <meta name="ada-auth-client-id" content="">
+  <meta name="ada-auth-authorization-endpoint" content="">
+  <meta name="ada-auth-token-endpoint" content="">
+  <meta name="ada-auth-redirect-uri" content="">
+  <meta name="ada-auth-scope" content="openid profile email">
   <meta name="description" content="AI Debate Arena: ruang debat multi-model dengan moderator netral dan lima juri independen.">
   <title>AI Debate Arena · The Argument Lab</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=3.1.0">
+  <link rel="stylesheet" href="./styles.css?v=3.2.0">
   <link rel="stylesheet" href="./frontend-modules/video-studio.css?v=1.1.0">
 </head>
 <body>
@@ -32,7 +38,8 @@
         <button class="nav-link nav-mode-switch" id="nav-mode-select" type="button"><span class="nav-icon">⇄</span> Pilih mode</button>
       </nav>
       <div class="topbar-right hidden" id="topbar-right">
-        <span class="local-indicator"><i></i> LOCAL SESSION</span>
+        <span class="local-indicator" id="auth-session-status"><i></i> LOGIN DIPERLUKAN</span>
+        <button class="button button-ghost auth-login-button" id="auth-login-button" type="button" disabled>Login</button>
         <button class="icon-button" id="backup-button" type="button" title="Ekspor cadangan" aria-label="Ekspor cadangan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
     </header>
@@ -225,11 +232,12 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
   <script src="./frontend-modules/video-studio-schema.js?v=1.0.0"></script>
+  <script src="./frontend-modules/oidc-auth.js?v=1.0.0"></script>
   <script src="./frontend-modules/api-client.js?v=1.2.0"></script>
   <script src="./frontend-modules/ai-debate-ui.js?v=1.0.0"></script>
   <script src="./frontend-modules/judge-evaluations.js?v=1.0.0"></script>
   <script src="./frontend-modules/avatar-library.js?v=1.1.0"></script>
   <script src="./frontend-modules/video-studio.js?v=1.1.0"></script>
-  <script src="./app.js?v=3.3.0"></script>
+  <script src="./app.js?v=3.4.0"></script>
 </body>
 </html>
