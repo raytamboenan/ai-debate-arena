@@ -369,9 +369,16 @@
   $('ai-refresh-history').addEventListener('click', function () { void refreshHistory(); });
   window.addEventListener('ada:auth-state-changed', function () {
     var setup = $('ai-setup-view');
-    if (setup && !setup.classList.contains('hidden')) {
-      void refreshConfiguration();
-      void refreshHistory();
+    var matchView = $('ai-debate-view');
+    var client = api();
+    if (client && client.isAIReady && client.isAIReady()) {
+      if (setup && !setup.classList.contains('hidden')) {
+        void refreshConfiguration();
+        void refreshHistory();
+      }
+      if (matchView && !matchView.classList.contains('hidden') && activeMatchId) startPolling();
+    } else {
+      stopPolling();
     }
   });
 
