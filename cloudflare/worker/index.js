@@ -773,11 +773,7 @@ async function runFinalJudges(env, match, turns, judges) {
   }
 }
 
-async function publishFinalVerdict(env, match, turns) {
-  const result = await env.DB.prepare(
-    "SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END"
-  ).bind(match.match_id).all();
-  const judges = result.results || [];
+async function publishFinalVerdict(env, match, turns, reviews, judges) {
   if (judges.length !== 5 || judges.some((judge) => judge.status !== "completed" || !judge.scores_json)) {
     throw new Error("Final verdict is blocked until all five independent judges complete valid evaluations.");
   }
@@ -816,13 +812,27 @@ async function publishFinalVerdict(env, match, turns) {
     rationale: "Hasil merupakan rata-rata lima penilaian juri independen. Setiap juri menilai logika, bukti, sanggahan, kedalaman, dan kejelasan."
   };
   const completedAt = nowIso();
-  await env.DB.prepare(
-    "UPDATE ai_debate_matches SET status = 'completed', final_verdict_json = ?, actual_cost_usd = 0, completed_at = ?, updated_at = ?, error_code = NULL, error_message = NULL WHERE match_id = ?"
-  ).bind(JSON.stringify(verdict), completedAt, completedAt, match.match_id).run();
-  await addEvent(env, match.match_id, "match.completed", { winner, judgeCount: 5 });
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE ai_debate_matches SET status = 'completed', final_verdict_json = ?, actual_cost_usd = 0, completed_at = ?, updated_at = ?, error_code = NULL, error_message = NULL WHERE match_id = ?"
+    ).bind(JSON.stringify(verdict), completedAt, completedAt, match.match_id),
+    env.DB.prepare(
+      "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'match.completed', ?, ?)"
+    ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ winner, judgeCount: 5 }), completedAt)
+  ]);
 
   if (env.ASSETS && typeof env.ASSETS.put === "function") {
-    const snapshot = await getMatchSnapshot(env, match.owner_id, match.match_id);
+    const archiveMatch = {
+      ...match,
+      status: "completed",
+      final_verdict_json: JSON.stringify(verdict),
+      actual_cost_usd: 0,
+      completed_at: completedAt,
+      updated_at: completedAt,
+      error_code: null,
+      error_message: null
+    };
+    const snapshot = buildMatchSnapshot(archiveMatch, turns, reviews, judges);
     const archive = JSON.stringify(snapshot);
     const archiveBytes = new TextEncoder().encode(archive).byteLength;
     const maxArchiveBytes = 1 * 1024 * 1024 * 1024;
