@@ -9,6 +9,7 @@ const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.join(root, 'frontend-modules', 'api-client.js'), 'utf8');
 const aiUI = fs.readFileSync(path.join(root, 'frontend-modules', 'ai-debate-ui.js'), 'utf8');
 const oidcAuth = fs.readFileSync(path.join(root, 'frontend-modules', 'oidc-auth.js'), 'utf8');
+const guestAuth = fs.readFileSync(path.join(root, 'frontend-modules', 'cloudflare-guest-auth.js'), 'utf8');
 
 test('Fully AI-Driven setup and live match views are loaded by the application', () => {
   assert.match(indexSource, /id="ai-setup-view"/);
@@ -74,4 +75,14 @@ test('OIDC login uses PKCE and keeps access tokens in memory only', () => {
 test('browser UI contains no provider API keys or token persistence', () => {
   assert.doesNotMatch(aiUI, /API_KEY|apiKey|localStorage\.setItem/);
   assert.doesNotMatch(apiClientSource, /localStorage\.setItem\([^\n]*(token|access)/i);
+});
+
+test('Cloudflare guest sessions are cookie-backed and lazy so Manual mode stays API-free', () => {
+  assert.match(indexSource, /frontend-modules\\/cloudflare-guest-auth\\.js/);
+  assert.match(indexSource, /ada-auth-mode" content="cloudflare-guest"/);
+  assert.match(guestAuth, /usesCookies: true/);
+  assert.match(guestAuth, /credentials: 'include'/);
+  assert.match(guestAuth, /Aktifkan Sesi Tamu/);
+  assert.doesNotMatch(guestAuth, /void initialize\\(\\)/);
+  assert.doesNotMatch(guestAuth, /localStorage|sessionStorage/);
 });
