@@ -74,7 +74,12 @@ const worker = new Worker<VideoQueueJobPayload>(
       await evaluationService.processRetry(payload.batchId, payload.ownerId, payload.judgeId);
       return { retried: payload.judgeId };
     }
-    if (job.name === 'render-video') {
+    if (job.name === 'prune-render-retention') {
+    const result = await service.pruneRenderRetention();
+    workerLog('info', 'retention.pruned', result);
+    return result;
+  }
+  if (job.name === 'render-video') {
       const payload = job.data as VideoRenderJobPayload;
       try {
         await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
@@ -168,7 +173,14 @@ async function shutdown(signal: string) {
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
-worker.waitUntilReady().then(() => {
+worker.waitUntilReady().then(async () => {
+  await videoQueue.add('prune-render-retention', { retentionJob: true }, {
+    jobId: 'ada-render-retention-daily',
+    repeat: { every: 24 * 60 * 60 * 1000 },
+    removeOnComplete: { age: 86400, count: 5 },
+    removeOnFail: { age: 604800, count: 20 }
+  });
+  workerLog('info', 'retention.schedule_ready', { intervalHours: 24 });
   workerLog('info', 'worker.ready', { concurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism())), cpuCount: os.availableParallelism() });
 }).catch((error: unknown) => {
   workerLog('error', 'worker.start_failed', { error: error instanceof Error ? error.message : String(error) });
