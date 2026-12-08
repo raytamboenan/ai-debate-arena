@@ -62,7 +62,8 @@
         durationMs: durationMs,
         transition: 'cross-dissolve',
         note: note || '',
-        availability: availability || 'planned',\n        reaction: reaction || null
+        availability: availability || 'planned',
+        reaction: reaction || null
       });
       cursor += durationMs;
     }
