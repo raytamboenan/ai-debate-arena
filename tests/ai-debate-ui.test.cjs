@@ -14,6 +14,8 @@ test('Fully AI-Driven setup and live match views are loaded by the application',
   assert.match(indexSource, /id="ai-setup-view"/);
   assert.match(indexSource, /id="ai-debate-view"/);
   assert.match(indexSource, /frontend-modules\/ai-debate-ui\.js/);
+  assert.equal((indexSource.match(/frontend-modules\/oidc-auth\.js/g) || []).length, 1);
+  assert.equal((indexSource.match(/frontend-modules\/ai-debate-ui\.js/g) || []).length, 1);
   assert.match(appSource, /'ai-debate'/);
   assert.match(appSource, /ADAAIDebateUI\.renderSetup/);
   assert.match(appSource, /ADAAIDebateUI\.renderMatch/);
