@@ -521,7 +521,7 @@ export class StudioService {
   }
 
   async getOperationalMetrics() {
-    const [queueCounts, renderJobs, segments, staleJobs, recentEvents, cacheRaw] = await Promise.all([
+    const [queueCounts, renderJobs, segments, staleJobs, recentEvents, expiredSegments, cacheRaw] = await Promise.all([
       this.queue
         ? this.queue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'completed', 'paused')
         : Promise.resolve(null),
@@ -544,6 +544,9 @@ export class StudioService {
         `SELECT COUNT(*)::int AS count FROM render_job_events
          WHERE created_at >= NOW() - INTERVAL '24 hours'`
       ),
+      this.pool.query(
+        'SELECT COUNT(*)::int AS count FROM render_segments WHERE expires_at <= NOW()'
+      ),
       this.redis.get('ada:video-studio:render-cache-stats').catch(() => null)
     ]);
     let renderAssetCache: unknown = null;
@@ -558,6 +561,7 @@ export class StudioService {
       renderSegments: segments.rows,
       staleRunningRenderJobs: Number(staleJobs.rows[0]?.count || 0),
       eventsLast24Hours: Number(recentEvents.rows[0]?.count || 0),
+      expiredSegmentCheckpoints: Number(expiredSegments.rows[0]?.count || 0),
       renderAssetCache
     };
   }
