@@ -680,6 +680,8 @@ export class AIDebateService {
     await this.pool.query("UPDATE ai_debate_matches SET status = 'judging', updated_at = NOW() WHERE match_id = $1", [matchId]);
     await this.addEvent(matchId, 'final_judging_started', { judgeCount: 5 });
     await this.processFinalJudges(match, ownerId);
+    match = await this.loadOwnedMatch(ownerId, matchId);
+    if (match.status === 'cancelled') return;
 
     const judges = await this.pool.query<JudgeRow>(
       "SELECT * FROM ai_debate_final_judges WHERE match_id = $1 AND status = 'completed' ORDER BY judge_id",
@@ -974,6 +976,8 @@ export class AIDebateService {
     const sideA = match.team_a_side;
     const sideB = oppositeSide(sideA);
     for (const profile of this.judgeProfiles) {
+      const liveMatch = await this.loadOwnedMatch(ownerId, match.match_id);
+      if (liveMatch.status === 'cancelled') return;
       const current = await this.pool.query<JudgeRow>(
         'SELECT * FROM ai_debate_final_judges WHERE match_id = $1 AND judge_id = $2',
         [match.match_id, profile.judgeId]
