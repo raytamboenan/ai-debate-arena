@@ -94,7 +94,7 @@
       status.innerHTML = '<span></span> SESI / BACKEND BELUM SIAP';
       $('ai-readiness-title').textContent = configured ? 'Sesi tamu belum aktif' : 'Backend belum dikonfigurasi';
       $('ai-readiness-message').textContent = configured
-        ? 'Sesi tamu aman sedang disiapkan. Jika belum aktif, gunakan tombol Sesi Tamu di bagian atas halaman.'
+        ? 'Sesi tamu aman sedang disiapkan. Jika belum aktif, gunakan tombol Aktifkan Sesi Tamu pada panel ini.'
         : 'Konfigurasikan alamat backend AI Debate terlebih dahulu.';
     } else if (config && config.enabled) {
       status.className = 'status-pill status-ai-ready';
