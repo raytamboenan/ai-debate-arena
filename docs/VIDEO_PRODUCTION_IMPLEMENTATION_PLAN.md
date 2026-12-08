@@ -261,7 +261,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Render status and failure messages are understandable.
 - User can preview, download, and delete a completed project.
 
-### Phase 7 — Audio Production & Mixing Engine (implementation integrated, QA in progress)
+### Phase 7 — Audio Production & Mixing Engine (merged to main; automated CI passed, real-media QA pending)
 
 **Repository paths**
 - `api/src/renderer/audio-mix.ts`
@@ -292,6 +292,37 @@ This is the target structure, not a claim that these directories already exist. 
 - Music is optional, and no third-party track is generated or silently substituted.
 - Uploads require a commercial-use rights attestation and remain private to the project.
 
+### Phase 8 — Final Video Quality Assurance (implementation integrated, CI pending)
+
+**Repository paths**
+- api/src/renderer/quality.ts
+- api/src/renderer/render.ts
+- api/src/services/rendering.ts
+- api/test/renderer-quality.test.ts
+- docs/PHASE8_FINAL_VIDEO_QA.md
+
+**Implemented foundation**
+- Added FFprobe inspection for MP4 container, H.264/AAC codecs, 1920×1080 resolution, 30 fps, yuv420p, audio stream, sample rate, channels, and timeline duration.
+- Added full FFmpeg decode verification and audio mean/peak volume checks for silence and clipping.
+- Added audio/video duration consistency checks.
+- Added PNG thumbnail and SRT structure/timing validation.
+- Fixed SRT serialization so subtitle files contain real line breaks.
+- Added a dedicated quality_check stage; outputs are not uploaded and jobs are not marked completed until every automated check passes.
+- Persisted a structured quality report in the render job result and MP4 asset metadata.
+- Added Studio render-stage, QA pass, and failure summaries.
+
+**Remaining work**
+1. Run CI against the synthetic FFmpeg master fixture.
+2. Review real Indonesian and English provider renders for avatar, camera, lip-sync, voice, music, subtitles, and judge overlays.
+3. Complete mobile/desktop playback and human visual/listening sign-off.
+4. Keep production pilot blocked until provider, rights/consent, resumability, and infrastructure gates are closed.
+
+**Acceptance**
+- A malformed, truncated, silent, clipped, out-of-profile, or out-of-sync master is rejected.
+- MP4, SRT, and thumbnail all pass before output assets are published.
+- A passing report is visible in render job status and attached to the MP4 asset metadata.
+- Real provider media receives documented visual and listening approval before pilot use.
+
 ## 3. Suggested delivery order
 
 | Order | Workstream | Dependency |
@@ -303,6 +334,7 @@ This is the target structure, not a claim that these directories already exist. 
 | 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
 | 6 | Phase 6 QA/pilot | All prior phases |
 | 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
+| 8 | Phase 8 final video quality assurance | Phase 5 renderer + Phase 7 audio mix |
 
 The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
 
