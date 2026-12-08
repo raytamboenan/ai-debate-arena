@@ -1081,7 +1081,7 @@ export class AIDebateService {
     const estimated = Number(row?.estimated || 0);
     const actual = row?.actual === null || row?.actual === undefined ? null : Number(row.actual);
     await this.pool.query(
-      "UPDATE provider_usage SET estimated_cost = $2, actual_cost = $3, status = CASE WHEN $2 = 0 THEN 'refunded' ELSE 'recorded' END, error_message = NULL WHERE ai_debate_match_id = $1",
+      "UPDATE provider_usage SET estimated_cost = $2, actual_cost = $3, status = CASE WHEN $2::numeric = 0::numeric THEN 'refunded' ELSE 'recorded' END, error_message = NULL WHERE ai_debate_match_id = $1",
       [matchId, estimated, actual]
     );
     await this.pool.query(
