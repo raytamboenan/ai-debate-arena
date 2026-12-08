@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { Queue } from 'bullmq';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
@@ -181,22 +181,23 @@ function scoreTotal(scores: Record<RubricKey, number>): number {
   return RUBRIC_KEYS.reduce((sum, key) => sum + scores[key], 0);
 }
 
-function buildTranscript(turns: TurnRow[], maxChars = 60000): string {
+export function buildDebateTranscript(turns: TurnRow[], maxChars = 60000): string {
   const ordered = [...turns].sort((a, b) => a.sequence_number - b.sequence_number);
-  const output: string[] = [];
-  let remaining = maxChars;
-  for (const turn of ordered) {
-    if (remaining <= 0) break;
-    const label = 'ROUND ' + turn.round_number + ' · ' + turn.stage + ' · TEAM ' + turn.team + ' (' + turn.speaker_name + ', ' + turn.side + ')\n';
-    const available = Math.max(0, remaining - label.length - 80);
-    if (available <= 0) break;
-    const body = turn.response.length > available
-      ? turn.response.slice(0, available) + '\n[Earlier content clipped to fit the context window.]'
-      : turn.response;
-    output.push(label + body);
-    remaining -= label.length + body.length + 2;
-  }
-  return output.join('\n\n') || 'No completed turns yet.';
+  if (!ordered.length) return 'No completed turns yet.';
+  const labels = ordered.map((turn) =>
+    'ROUND ' + turn.round_number + ' · ' + turn.stage + ' · TEAM ' + turn.team + ' (' + turn.speaker_name + ', ' + turn.side + ')\n'
+  );
+  const labelCost = labels.reduce((sum, label) => sum + label.length + 2, 0);
+  const perTurnBudget = Math.max(180, Math.floor((maxChars - labelCost) / ordered.length));
+  return ordered.map((turn, index) => {
+    const response = turn.response || '';
+    const marker = '\n[Middle section clipped; opening and closing portions retained.]\n';
+    if (response.length <= perTurnBudget) return labels[index] + response;
+    const available = Math.max(120, perTurnBudget - marker.length);
+    const head = Math.ceil(available * 0.6);
+    const tail = available - head;
+    return labels[index] + response.slice(0, head) + marker + response.slice(-tail);
+  }).join('\n\n');
 }
 
 export function enforceModeratorDecision(
@@ -628,7 +629,6 @@ export class AIDebateService {
     );
     await this.addEvent(matchId, 'match_started', {});
 
-    let shouldClose = false;
     let shouldFinalExchange = false;
     for (let round = 1; round <= match.max_rounds; round += 1) {
       match = await this.loadOwnedMatch(ownerId, matchId);
@@ -642,12 +642,10 @@ export class AIDebateService {
       match = await this.loadOwnedMatch(ownerId, matchId);
       if (match.status === 'cancelled') return;
 
-      const review = await this.reviewRound(match, round, ownerId);
+      await this.pool.query("UPDATE ai_debate_matches SET status = 'moderating', updated_at = NOW() WHERE match_id = $1", [matchId]);
+      const review = await this.reviewRound(match, round);
       await this.pool.query('UPDATE ai_debate_matches SET current_round = GREATEST(current_round, $2), updated_at = NOW() WHERE match_id = $1', [matchId, round]);
-      if (review.effectiveDecision === 'CLOSE') {
-        shouldClose = true;
-        break;
-      }
+      if (review.effectiveDecision === 'CLOSE') break;
       if (review.effectiveDecision === 'FINAL_EXCHANGE') {
         shouldFinalExchange = true;
         break;
@@ -656,8 +654,6 @@ export class AIDebateService {
 
     match = await this.loadOwnedMatch(ownerId, matchId);
     if (match.status === 'cancelled') return;
-    if (!shouldClose && !shouldFinalExchange && match.current_round >= match.max_rounds) shouldClose = true;
-
     if (shouldFinalExchange) {
       await this.pool.query("UPDATE ai_debate_matches SET status = 'final_exchange', updated_at = NOW() WHERE match_id = $1", [matchId]);
       const exchangeRound = Math.min(match.max_rounds + 1, 11);
@@ -841,7 +837,7 @@ export class AIDebateService {
     const turns = await this.loadTurns(match.match_id);
     const side = this.teamSide(match, team);
     const opponent = team === 'A' ? 'B' : 'A';
-    const transcript = buildTranscript(turns);
+    const transcript = buildDebateTranscript(turns);
     const stageLabel = stage === 'opening' ? 'Opening Statement'
       : stage === 'final_exchange' ? 'Final Exchange'
         : stage === 'closing' ? 'Closing Statement'
@@ -903,7 +899,7 @@ export class AIDebateService {
     });
   }
 
-  private async reviewRound(match: MatchRow, round: number, ownerId: string): Promise<{
+  private async reviewRound(match: MatchRow, round: number): Promise<{
     effectiveDecision: ModeratorDecision;
     modelDecision: ModeratorDecision;
   }> {
@@ -919,7 +915,7 @@ export class AIDebateService {
     const profile = this.profiles.moderator;
     if (!profile) throw new Error('The AI moderator profile is unavailable.');
     const turns = await this.loadTurns(match.match_id);
-    const transcript = buildTranscript(turns);
+    const transcript = buildDebateTranscript(turns);
     const systemPrompt = [
       'You are the neutral chair and procedural moderator of a formal AI debate.',
       'You do not argue for either side, score the teams, or declare a winner.',
@@ -972,7 +968,7 @@ export class AIDebateService {
 
   private async processFinalJudges(match: MatchRow, ownerId: string) {
     const existingTurns = await this.loadTurns(match.match_id);
-    const transcript = buildTranscript(existingTurns, 80000);
+    const transcript = buildDebateTranscript(existingTurns, 80000);
     const sideA = match.team_a_side;
     const sideB = oppositeSide(sideA);
     for (const profile of this.judgeProfiles) {
