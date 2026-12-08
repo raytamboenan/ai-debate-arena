@@ -188,7 +188,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Benchmark and select a real TTS/avatar vendor for Indonesian and English.
 - Verify commercial rights, consent, retention, latency, supported clip length, and real provider pricing.
 - Populate the production catalogs with verified profiles and preview assets.
-- Generate listener idle/reaction clips; the current worker handles active speaker clips and moderator voice scripts.
+- Curate and upload reusable listener reaction clips for each assigned avatar and supported expression; the renderer now consumes these as private MP4 assets.
 - Run end-to-end provider tests with approved credentials and private storage.
 
 ### Phase 5 — Hybrid timeline editor and cinematic renderer (Remotion renderer foundation implemented)
@@ -238,7 +238,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
 - Expanded preview selection to include opening, one speaker response, response judge reveal, and final verdict.
 - Included judging data in render idempotency and added unit coverage for completed, partial, invalid, and draw results.
-- Production rollout is not approved yet. Listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
+- Production rollout is not approved yet. Music mixing, output metadata verification, resumable segments, real vendor qualification, rights/consent review, and production infrastructure remain release gates.
 
 
 **Rollout rule**
