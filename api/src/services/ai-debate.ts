@@ -577,7 +577,11 @@ export class AIDebateService {
         'SELECT COALESCE(SUM(COALESCE(actual_cost_usd, estimated_cost_usd)), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
         [matchId]
       );
-      const remaining = Math.max(0, Number(match.estimated_max_cost_usd) - Number(used.rows[0]?.total || 0));
+      const usedCost = Number(used.rows[0]?.total || 0);
+      if (usedCost >= Number(match.estimated_max_cost_usd)) {
+        throw new AppError(409, 'AI_DEBATE_MATCH_COST_LIMIT', 'The match has exhausted its reserved per-match spending cap and cannot be retried.');
+      }
+      const remaining = Math.max(0, Number(match.estimated_max_cost_usd) - usedCost);
       if (Number(reserved.rows[0]?.total || 0) + remaining > this.limits.dailyBudgetUsd) {
         throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Retrying this match would exceed the global daily AI debate budget.');
       }
