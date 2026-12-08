@@ -142,11 +142,14 @@ ai-debate-arena/
 │   │   ├── providers/
 │   │   │   ├── judge/
 │   │   │   └── media/
+│   │   ├── renderer/
+│   │   │   └── judging.ts
 │   │   ├── services/
 │   │   │   ├── evaluations.ts
 │   │   │   └── media-generation.ts
 │   │   └── db/migrations/
 │   ├── test/
+│   │   └── judging.test.ts
 │   ├── package.json
 │   └── README.md
 ├── docker-compose.video-studio.yml
