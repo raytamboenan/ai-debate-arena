@@ -28,7 +28,7 @@ Cloudflare Free plan reference limits:
 - Workers: 100,000 requests/day and 10 ms CPU time per invocation.
 - D1: 5 million rows read/day, 100,000 rows written/day, 500 MB maximum per database, and 5 GB total account storage.
 - Queues: 10,000 standard operations/day; Free-plan message retention is 24 hours.
-- R2 Standard: 10 GB-month storage, 1 million Class A operations/month, 10 million Class B operations/month, and free egress. The Worker enforces an 1 GiB lifetime archive ceiling in its dedicated bucket and skips new archives at the cap.
+- R2 Standard: 10 GB-month storage, 1 million Class A operations/month, 10 million Class B operations/month, and free egress. The Worker enforces a 1 GiB lifetime archive ceiling in its dedicated bucket and skips new archives at the cap.
 
 Official references:
 - [Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
