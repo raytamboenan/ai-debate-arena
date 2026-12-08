@@ -62,3 +62,29 @@ test('upload schema accepts only allowlisted media content types', () => {
   assert.equal(valid.success, true);
   assert.equal(invalid.success, false);
 });
+
+test('listener reaction uploads require MP4, assigned-avatar metadata, and an explicit rights attestation', () => {
+  const base = {
+    kind: 'listener_reaction' as const,
+    filename: 'team-b-attentive.mp4',
+    contentType: 'video/mp4' as const,
+    sizeBytes: 4096,
+    metadata: {
+      team: 'B' as const,
+      avatarId: 'avatar-marcus',
+      expression: 'attentive' as const,
+      rightsConfirmed: true as const
+    }
+  };
+  assert.equal(uploadUrlSchema.safeParse(base).success, true);
+  assert.equal(uploadUrlSchema.safeParse({ ...base, metadata: undefined }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({ ...base, contentType: 'audio/mpeg' }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({
+    ...base,
+    metadata: { ...base.metadata, rightsConfirmed: false }
+  }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({
+    ...base,
+    metadata: { ...base.metadata, expression: 'angry' }
+  }).success, false);
+});
