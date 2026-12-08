@@ -301,7 +301,8 @@ This is the target structure, not a claim that these directories already exist. 
 | 3 | Phase 3 per-response judges | Phase 2 + judge provider selection |
 | 4 | Phase 4 voice/avatar | Phase 2 + vendor benchmark |
 | 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
-| 6 | Phase 6 QA/pilot | All prior phases |\n| 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
+| 6 | Phase 6 QA/pilot | All prior phases |
+| 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
 
 The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
 
