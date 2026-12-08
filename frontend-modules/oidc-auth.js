@@ -3,6 +3,7 @@
 
   var accessToken = null;
   var expiresAt = 0;
+  var tokenExpiryTimer = null;
   var config = readConfig();
   var keys = {
     state: 'ada.oidc.state',
@@ -158,6 +159,12 @@
     accessToken = String(payload.access_token);
     var lifetime = Math.max(60, Number(payload.expires_in || 300));
     expiresAt = Date.now() + lifetime * 1000 - 15000;
+    window.clearTimeout(tokenExpiryTimer);
+    tokenExpiryTimer = window.setTimeout(function () {
+      accessToken = null;
+      expiresAt = 0;
+      dispatchState();
+    }, Math.max(0, expiresAt - Date.now()));
     window.sessionStorage.removeItem(keys.state);
     window.sessionStorage.removeItem(keys.verifier);
     window.sessionStorage.removeItem(keys.nonce);
@@ -209,6 +216,8 @@
   function logout() {
     accessToken = null;
     expiresAt = 0;
+    window.clearTimeout(tokenExpiryTimer);
+    tokenExpiryTimer = null;
     dispatchState();
   }
 
