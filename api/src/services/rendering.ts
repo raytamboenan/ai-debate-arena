@@ -590,6 +590,18 @@ export class VideoRenderService {
     await this.pool.query("UPDATE video_projects SET status='needs_attention',updated_at=NOW() WHERE render_job_id=$1", [jobId]);
   }
 
+  async recordStalledQueueJob(queueJobId: string) {
+    const result = await this.pool.query<{ job_id: string; owner_id: string }>(
+      "SELECT job_id,owner_id FROM render_jobs WHERE queue_job_id=$1 AND job_type IN ('preview','render')",
+      [queueJobId]
+    );
+    const job = result.rows[0];
+    if (!job) return;
+    await this.recordEvent(job.job_id, job.owner_id, 'worker_stalled', 'warn', 'BullMQ marked the render job as stalled; a retry may resume from saved segments.', {
+      queueJobId
+    });
+  }
+
   getCacheStats() {
     return this.assetCache.getStats();
   }
