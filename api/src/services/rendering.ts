@@ -480,7 +480,7 @@ export class VideoRenderService {
             await this.pool.query(
               `UPDATE render_segments
                SET status='rendering',attempt_count=attempt_count+1,error_code=NULL,error_message=NULL,
-                   started_at=NOW(),updated_at=NOW()
+                   started_at=NOW(),expires_at=NOW()+INTERVAL '7 days',updated_at=NOW()
                WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
               [jobId, ownerId, segment.index]
             );
@@ -501,7 +501,7 @@ export class VideoRenderService {
             await this.pool.query(
               `UPDATE render_segments
                SET status='completed',video_sha256=$4,audio_sha256=$5,video_size_bytes=$6,audio_size_bytes=$7,
-                   error_code=NULL,error_message=NULL,completed_at=NOW(),updated_at=NOW()
+                   error_code=NULL,error_message=NULL,completed_at=NOW(),expires_at=NOW()+INTERVAL '7 days',updated_at=NOW()
                WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
               [jobId, ownerId, segment.index, videoHash, audioHash, videoBody.length, audioBody.length]
             );
