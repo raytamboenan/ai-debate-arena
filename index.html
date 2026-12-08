@@ -7,7 +7,6 @@
   <meta name="ada-video-studio" content="enabled">
   <meta name="ada-video-api-base" content="">
   <meta name="ada-ai-api-base" content="https://api.aidebate.filmnest.app">
-  <meta name="ada-auth-mode" content="cloudflare-guest">
   <meta name="ada-auth-issuer" content="">
   <meta name="ada-auth-client-id" content="">
   <meta name="ada-auth-audience" content="">
@@ -206,6 +205,10 @@
             <div class="ai-readiness-row"><span><b>02</b> Debater AI Team B</span><strong id="ai-team-b-status">Memeriksa</strong></div>
             <div class="ai-readiness-row"><span><b>03</b> Moderator AI</span><strong id="ai-moderator-status">Memeriksa</strong></div>
             <div class="ai-readiness-row"><span><b>04</b> Lima juri AI</span><strong id="ai-judges-status">Memeriksa</strong></div>
+            <div class="ai-session-controls">
+              <span class="local-indicator" id="ai-session-status"><i></i> SESI TAMU BELUM AKTIF</span>
+              <button class="button button-primary" id="ai-session-button" type="button">Aktifkan Sesi Tamu</button>
+            </div>
             <div class="notice notice-blue ai-readiness-note"><span class="notice-icon">ⓘ</span><div><strong id="ai-readiness-title">Pemeriksaan kesiapan</strong><p id="ai-readiness-message">Status provider dan batas penggunaan akan dibaca langsung dari backend.</p></div></div>
             <button class="button button-ghost button-full" id="ai-back-to-mode" type="button">← Kembali pilih mode</button>
           </aside>
