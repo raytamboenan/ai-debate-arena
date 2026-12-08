@@ -39,3 +39,69 @@ test('renderer preflight rejects missing speaker audio/avatar and moderator narr
     assets: []
   }), /moderator narration/);
 });
+
+test('preview selects opening, a speaker segment, and judge reveal', () => {
+  const scenes = [
+    { sceneId: 'opening', kind: 'opening', title: 'Opening', shotId: 'wide', durationMs: 1000 },
+    { sceneId: 'speaker', kind: 'speaker', title: 'Speaker', shotId: 'medium', durationMs: 2000, sourceTurnId: 'turn-1', speakerTeam: 'A' as const },
+    { sceneId: 'listener', kind: 'listener', title: 'Listener', shotId: 'reaction', durationMs: 1000, sourceTurnId: 'turn-1', speakerTeam: 'B' as const },
+    { sceneId: 'judge', kind: 'judge-reveal', title: 'Judge reveal', shotId: 'judge', durationMs: 1000 },
+    { sceneId: 'closing', kind: 'closing', title: 'Closing', shotId: 'wide', durationMs: 1000 }
+  ];
+  const preview = normalizeScenes(scenes, {}, true);
+  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'judge-reveal']);
+});
+
+test('final render requires verified lip-sync while preview can disclose an unverified clip', () => {
+  const scenes = [
+    { sceneId: 'speaker-1', kind: 'speaker', durationMs: 5000, sourceTurnId: 'turn-1', speakerTeam: 'A' as const }
+  ];
+  const assets: Array<{
+    role: 'A' | 'B' | 'moderator';
+    turnId: string | null;
+    audioPath: string;
+    videoPath?: string;
+    lipSyncStatus?: 'verified' | 'unverified' | null;
+  }> = [{
+    role: 'A', turnId: 'turn-1', audioPath: '/tmp/voice.mp3',
+    videoPath: '/tmp/avatar.mp4', lipSyncStatus: 'unverified'
+  }];
+
+  assert.throws(
+    () => validateRenderInput({ preview: false, scenes, assets }),
+    /verified lip-sync/
+  );
+  assert.doesNotThrow(() => validateRenderInput({ preview: true, scenes, assets }));
+
+  assets[0]!.lipSyncStatus = 'verified';
+  assert.doesNotThrow(() => validateRenderInput({ preview: false, scenes, assets }));
+});
+
+test('caption pipeline preserves Indonesian and English provider text', () => {
+  const cues = buildCaptionCues([
+    { text: 'Selamat', startMs: 0, endMs: 240 },
+    { text: 'datang', startMs: 250, endMs: 480 },
+    { text: 'di', startMs: 490, endMs: 580 },
+    { text: 'Arena.', startMs: 590, endMs: 900 },
+    { text: 'Welcome', startMs: 1100, endMs: 1400 },
+    { text: 'back!', startMs: 1410, endMs: 1700 }
+  ]);
+  const srt = toSrt(cues);
+  assert.match(srt, /Selamat datang di Arena\./);
+  assert.match(srt, /Welcome back!/);
+});
+
+test('renderer accepts short timelines and rejects timelines beyond the long-debate scene cap', () => {
+  const short = [{ sceneId: 'short-1', kind: 'judge-reveal', durationMs: 1000 }];
+  assert.doesNotThrow(() => validateRenderInput({ preview: true, scenes: short, assets: [] }));
+
+  const long = Array.from({ length: 1000 }, (_, index) => ({
+    sceneId: 'long-' + index, kind: 'judge-reveal', durationMs: 1000
+  }));
+  assert.doesNotThrow(() => validateRenderInput({ preview: false, scenes: long, assets: [] }));
+  assert.throws(() => validateRenderInput({
+    preview: false,
+    scenes: [...long, { sceneId: 'overflow', kind: 'judge-reveal', durationMs: 1000 }],
+    assets: []
+  }), /exceeds the allowed scene count/);
+});

@@ -26,7 +26,7 @@ export class VideoRenderService {
     const project = await this.loadProject(ownerId, projectId);
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
     const assets = await this.loadAssets(ownerId, projectId);
-    this.preflight(scenes, assets);
+    this.preflight(scenes, assets, type === 'preview');
     const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config });
     const client = await this.pool.connect();
     let jobId: string;
@@ -77,7 +77,7 @@ export class VideoRenderService {
     return result.rows;
   }
 
-  private preflight(scenes: RendererScene[], rows: AssetRow[]) {
+  private preflight(scenes: RendererScene[], rows: AssetRow[], preview = false) {
     if (!scenes.length) throw Object.assign(new Error('Project has no scenes to render.'), { statusCode: 409, code: 'RENDER_TIMELINE_EMPTY' });
     for (const scene of scenes) {
       if (scene.kind === 'speaker') {
@@ -85,6 +85,12 @@ export class VideoRenderService {
         const audio = rows.find((row) => row.kind === 'voice_audio' && row.metadata.role === scene.speakerTeam && row.metadata.turnId === turnId);
         const video = rows.find((row) => row.kind === 'avatar_video' && row.metadata.role === scene.speakerTeam && row.metadata.turnId === turnId);
         if (!audio || !video) throw Object.assign(new Error('Speaker scene ' + scene.sceneId + ' is missing its own voice or avatar asset.'), { statusCode: 409, code: 'RENDER_ASSET_MISSING' });
+        if (!preview && video.metadata.lipSyncStatus !== 'verified') {
+          throw Object.assign(new Error('Speaker scene ' + scene.sceneId + ' has no verified lip-sync. Regenerate the avatar clip before final export.'), {
+            statusCode: 409,
+            code: 'LIP_SYNC_UNVERIFIED'
+          });
+        }
       }
       if (scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') {
         const script = scene.kind as 'opening' | 'transition' | 'closing';
@@ -102,7 +108,7 @@ export class VideoRenderService {
     const preview = type === 'preview';
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, preview);
     const rows = await this.loadAssets(ownerId, projectId);
-    this.preflight(scenes, rows);
+    this.preflight(scenes, rows, preview);
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
       const audioRows = rows.filter((row) => row.kind === 'voice_audio');
@@ -128,7 +134,7 @@ export class VideoRenderService {
           audioSourcePath: audioPath, videoSourcePath: videoPath,
           audioPath: audioPath, videoPath,
           durationMs: Number(metadata.durationMs || 0), alignment,
-          lipSyncStatus: metadata.lipSyncStatus === 'verified' ? 'verified' : 'unverified'
+          lipSyncStatus: video?.metadata.lipSyncStatus === 'verified' ? 'verified' : 'unverified'
         });
       }
       await this.pool.query("UPDATE render_jobs SET status='running',stage='composing',progress=5,started_at=COALESCE(started_at,NOW()),attempt_count=attempt_count+1,updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
