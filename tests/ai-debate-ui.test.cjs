@@ -8,6 +8,7 @@ const indexSource = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const apiClientSource = fs.readFileSync(path.join(root, 'frontend-modules', 'api-client.js'), 'utf8');
 const aiUI = fs.readFileSync(path.join(root, 'frontend-modules', 'ai-debate-ui.js'), 'utf8');
+const oidcAuth = fs.readFileSync(path.join(root, 'frontend-modules', 'oidc-auth.js'), 'utf8');
 
 test('Fully AI-Driven setup and live match views are loaded by the application', () => {
   assert.match(indexSource, /id="ai-setup-view"/);
@@ -51,6 +52,18 @@ test('AI match UI supports polling, history, cancellation, and recovery', () => 
   assert.match(aiUI, /cancelAIDebate/);
   assert.match(aiUI, /retryAIDebate/);
   assert.match(aiUI, /data-open-ai-match/);
+});
+
+test('OIDC login uses PKCE and keeps access tokens in memory only', () => {
+  assert.match(indexSource, /frontend-modules\/oidc-auth\.js/);
+  assert.match(indexSource, /ada-auth-authorization-endpoint/);
+  assert.match(indexSource, /ada-auth-token-endpoint/);
+  assert.match(oidcAuth, /code_challenge_method', 'S256'/);
+  assert.match(oidcAuth, /grant_type', 'authorization_code'/);
+  assert.match(oidcAuth, /function getAccessToken\(\)/);
+  assert.match(oidcAuth, /function isAuthenticated\(\)/);
+  assert.doesNotMatch(oidcAuth, /localStorage\.setItem/);
+  assert.doesNotMatch(oidcAuth, /sessionStorage\.setItem\([^,]+,\s*accessToken/);
 });
 
 test('browser UI contains no provider API keys or token persistence', () => {
