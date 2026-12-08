@@ -130,7 +130,9 @@ The GitHub Actions workflow deliberately skips deployment if any of these secret
 
 ## 6. Deployment behavior
 
-After the zero-budget branch is merged to `main`:
+After the deployment workflow is merged to `main` and the three repository secrets are saved, open **GitHub → Actions → Cloudflare Zero-Budget Backend → Run workflow**, select `main`, and start it. The workflow can also deploy automatically on later relevant pushes to `main`.
+
+The workflow then:
 1. GitHub Actions installs Wrangler.
 2. The workflow prepares a temporary deployment config using the D1 ID already committed in `wrangler.jsonc`.
 3. D1 migrations are applied remotely.
