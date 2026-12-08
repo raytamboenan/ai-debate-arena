@@ -34,8 +34,8 @@
     }
 
     const settings = options || {};
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {});
-    if (token && typeof token === 'string') headers.Authorization = 'Bearer ' + token;
+    const authHeaders = token && typeof token === 'string' ? { Authorization: 'Bearer ' + token } : {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, authHeaders);
     const response = await fetch(baseUrl + path, Object.assign({
       method: 'GET',
       credentials: cookieAuth ? 'include' : 'omit',
