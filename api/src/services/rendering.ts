@@ -69,7 +69,8 @@ export class VideoRenderService {
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
     const assets = await this.loadAssets(ownerId, projectId);
     const judging = await this.loadJudgeData(ownerId, project);
-    const avatarAssignments = this.avatarAssignments(project.config);\n    this.preflight(scenes, assets, type === 'preview', avatarAssignments);
+    const avatarAssignments = this.avatarAssignments(project.config);
+    this.preflight(scenes, assets, type === 'preview', avatarAssignments);
     const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
     const client = await this.pool.connect();
     let jobId: string;
@@ -311,7 +312,10 @@ export class VideoRenderService {
         title: project.snapshot.topic,
         teamA: project.snapshot.teamA.name,
         teamB: project.snapshot.teamB.name,
-        scenes, assets: rendererAssets, listenerReactions: listenerReactions.map((item) => ({\n          team: item.team, avatarId: item.avatarId, expression: item.expression,\n          videoPath: item.videoSourcePath, durationMs: item.durationMs\n        })), avatarAssignments,
+        scenes, assets: rendererAssets, listenerReactions: listenerReactions.map((item) => ({
+          team: item.team, avatarId: item.avatarId, expression: item.expression,
+          videoPath: item.videoSourcePath, durationMs: item.durationMs
+        })), avatarAssignments,
         captionsEnabled: captions.enabled !== false,
         musicLevel: Number(music.level || 0),
         preview,
