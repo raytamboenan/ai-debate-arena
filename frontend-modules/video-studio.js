@@ -591,6 +591,8 @@
       generating_avatar: 'Generating avatars',
       composing: 'Composing scenes',
       rendering: 'Rendering MP4',
+      rendering_segments: 'Rendering segments',
+      assembling: 'Assembling master video',
       quality_check: 'Verifying final video',
       completed: 'Ready to download',
       failed: 'Quality or render check failed',
@@ -656,11 +658,11 @@ function renderProject(project, match) {
       '<button type="button" class="button button-primary button-full" data-studio-action="start-render" ' + (API && API.isReady() && project.backendProjectId ? '' : 'disabled') + '>Render final video <span>↗</span></button>' +
       '<button type="button" class="button button-secondary button-full" data-studio-action="create-preview" ' + (API && API.isReady() && project.backendProjectId ? '' : 'disabled') + '>Generate preview render</button>' +
       '</section>' +
-      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">06 / RENDER JOB</span><h3>Render status</h3><p>' + (project.renderJob ? escapeHTML(project.renderJob.status) + ' · ' + escapeHTML(renderStageLabel(project.renderJob.stage)) + ' · ' + Number(project.renderJob.progress || 0) + '%' : 'No render has been requested.') + '</p></div></div>' +
+      '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">06 / RENDER JOB</span><h3>Render status</h3><p>' + (project.renderJob ? escapeHTML(project.renderJob.status) + ' · ' + escapeHTML(renderStageLabel(project.renderJob.stage)) + ' · ' + Number(project.renderJob.progress || 0) + '%' + (project.renderJob.segments && project.renderJob.segments.total ? ' · ' + Number(project.renderJob.segments.completed || 0) + '/' + Number(project.renderJob.segments.total) + ' segments' : '') : 'No render has been requested.') + '</p></div></div>' +
       renderQualitySummary(project.renderJob) +
       (project.renderJobId ? '<button type="button" class="button button-secondary button-full" data-studio-action="refresh-render-job">Refresh render status</button>' : '') +
       (project.renderJob && project.renderJob.status === 'completed' && project.renderJob.result ? '<button type="button" class="button button-primary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.render_output || '') + '">Download MP4</button><button type="button" class="button button-secondary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.caption_file || '') + '">Download captions</button><button type="button" class="button button-secondary button-full" data-studio-action="download-render-asset" data-asset-id="' + escapeHTML(project.renderJob.result.thumbnail || '') + '">Download thumbnail</button>' : '') + '</section>' +
-      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>' + (mediaConfiguration && mediaConfiguration.avatarConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>' + (mediaConfiguration && mediaConfiguration.ttsConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 8 · QA</b></div></section>' +
+      '<section class="studio-panel studio-readiness"><div class="eyebrow">PIPELINE READINESS</div><div class="studio-readiness-row"><span>Project schema</span><b class="ready">Ready</b></div><div class="studio-readiness-row"><span>Avatar provider</span><b>' + (mediaConfiguration && mediaConfiguration.avatarConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Voice provider</span><b>' + (mediaConfiguration && mediaConfiguration.ttsConfigured ? 'Configured' : 'Not configured') + '</b></div><div class="studio-readiness-row"><span>Backend API</span><b>' + (project.backendProjectId ? 'Connected' : 'Not connected') + '</b></div><div class="studio-readiness-row"><span>Renderer</span><b>Phase 9 · Resumable</b></div></section>' +
       '</aside></div>';
   }
   function render() {
