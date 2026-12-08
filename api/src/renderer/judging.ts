@@ -46,6 +46,29 @@ export type FinalJudge = {
   rationale: string | null;
 };
 
+export type ResponseEvaluationSnapshot = {
+  responseHash?: unknown;
+  status?: unknown;
+  judges?: unknown[];
+};
+
+export function resolveResponseEvaluation(
+  expectedResponseHash: string,
+  databaseBatch: { responseHash: string; status: string; judges: unknown[] } | null | undefined,
+  snapshotEvaluation: ResponseEvaluationSnapshot | null | undefined
+): ResponseEvaluationSnapshot | undefined {
+  if (databaseBatch && databaseBatch.responseHash === expectedResponseHash) {
+    return { status: databaseBatch.status, judges: databaseBatch.judges };
+  }
+  if (snapshotEvaluation &&
+      (typeof snapshotEvaluation.responseHash !== 'string' ||
+       !snapshotEvaluation.responseHash ||
+       snapshotEvaluation.responseHash === expectedResponseHash)) {
+    return snapshotEvaluation;
+  }
+  return undefined;
+}
+
 export type FinalVerdict = {
   status: 'completed' | 'pending';
   requiredJudgeCount: 5;
