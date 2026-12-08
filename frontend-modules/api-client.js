@@ -14,7 +14,7 @@
   async function request(path, options, baseOverride) {
     const baseUrl = baseOverride || apiBase;
     if (!baseUrl) {
-      throw new Error('Backend API belum dikonfigurasi.');
+      throw new Error(baseOverride === undefined ? 'Backend Video Studio belum dikonfigurasi.' : 'Backend AI Debate belum dikonfigurasi.');
     }
     if (!hasTokenProvider()) {
       throw new Error('Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
