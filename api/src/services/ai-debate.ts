@@ -551,22 +551,47 @@ export class AIDebateService {
 
   async retryMatch(ownerId: string, matchId: string) {
     if (!this.queue) throw new AppError(503, 'AI_DEBATE_QUEUE_UNAVAILABLE', 'The debate queue is unavailable.');
-    const existing = await this.pool.query<{ status: string }>(
-      'SELECT status FROM ai_debate_matches WHERE owner_id = $1 AND match_id = $2',
-      [ownerId, matchId]
-    );
-    if (!existing.rowCount) throw new AppError(404, 'AI_DEBATE_NOT_FOUND', 'AI debate match not found.');
-    if (!['failed', 'needs_attention'].includes(existing.rows[0]!.status)) {
-      throw new AppError(409, 'AI_DEBATE_NOT_RETRYABLE', 'Only a failed match can be retried.');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT user_id FROM app_users WHERE user_id = $1 FOR UPDATE', [ownerId]);
+      const existing = await client.query<{ status: string; estimated_max_cost_usd: string }>(
+        'SELECT status, estimated_max_cost_usd FROM ai_debate_matches WHERE owner_id = $1 AND match_id = $2 FOR UPDATE',
+        [ownerId, matchId]
+      );
+      const match = existing.rows[0];
+      if (!match) throw new AppError(404, 'AI_DEBATE_NOT_FOUND', 'AI debate match not found.');
+      if (!['failed', 'needs_attention'].includes(match.status)) {
+        throw new AppError(409, 'AI_DEBATE_NOT_RETRYABLE', 'Only a failed match can be retried.');
+      }
+
+      const otherReservations = await client.query<{ total: string }>(
+        "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE owner_id = $1 AND operation = 'ai_debate_match' AND ai_debate_match_id <> $2 AND created_at >= date_trunc('day', NOW())",
+        [ownerId, matchId]
+      );
+      if (Number(otherReservations.rows[0]?.total || 0) + Number(match.estimated_max_cost_usd) > this.limits.dailyBudgetUsd) {
+        throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Retrying this match would exceed the configured daily AI debate budget.');
+      }
+      await client.query(
+        "UPDATE ai_debate_matches SET status = 'queued', error_code = NULL, error_message = NULL, updated_at = NOW() WHERE owner_id = $1 AND match_id = $2",
+        [ownerId, matchId]
+      );
+      await client.query(
+        "UPDATE provider_usage SET estimated_cost = $2, actual_cost = NULL, status = 'estimated', error_message = NULL WHERE ai_debate_match_id = $1",
+        [matchId, Number(match.estimated_max_cost_usd)]
+      );
+      await client.query(
+        "UPDATE ai_debate_final_judges SET status = 'pending', error_message = NULL, updated_at = NOW() WHERE match_id = $1 AND status = 'failed'",
+        [matchId]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
-    await this.pool.query(
-      "UPDATE ai_debate_matches SET status = 'queued', error_code = NULL, error_message = NULL, updated_at = NOW() WHERE owner_id = $1 AND match_id = $2",
-      [ownerId, matchId]
-    );
-    await this.pool.query(
-      "UPDATE ai_debate_final_judges SET status = 'pending', error_message = NULL, updated_at = NOW() WHERE match_id = $1 AND status = 'failed'",
-      [matchId]
-    );
+
     const jobId = 'ai-debate-retry-' + matchId + '-' + randomUUID();
     try {
       await this.queue.add('run-ai-debate', { matchId, ownerId }, {
@@ -577,6 +602,7 @@ export class AIDebateService {
         "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = 'QUEUE_UNAVAILABLE', error_message = 'The debate retry could not be queued.', updated_at = NOW() WHERE match_id = $1",
         [matchId]
       );
+      await this.settleReservation(matchId);
       throw new AppError(503, 'AI_DEBATE_QUEUE_UNAVAILABLE', 'The debate retry could not be queued.');
     }
     await this.addEvent(matchId, 'match_retry_queued', { jobId });
