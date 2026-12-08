@@ -10,9 +10,12 @@
     { key: 'clarity', label: 'Dampak & persuasi', detail: 'Seberapa besar dampak argumen terhadap mosi, dengan penyampaian yang jelas dan meyakinkan?' }
   ];
 
-  const MIN_TURNS_PER_TEAM = 3;
-  const MAX_TURNS_PER_TEAM = 5;
-  const MAX_TURNS = 10;
+  // One round is one response from each team. The first release enforces 5–10 rounds.
+  const MIN_ROUNDS = 5;
+  const MAX_ROUNDS = 10;
+  const MIN_TURNS_PER_TEAM = MIN_ROUNDS;
+  const MAX_TURNS_PER_TEAM = MAX_ROUNDS;
+  const MAX_TURNS = MAX_ROUNDS * 2;
 
   const $ = (id) => document.getElementById(id);
   const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
@@ -316,12 +319,12 @@ TUGAS
 Tentukan apakah debat dilanjutkan (CONTINUE), masuk final exchange (FINAL_EXCHANGE), atau ditutup (CLOSE). Jangan menilai pemenang, memberi skor, atau memihak tim.
 
 ATURAN MODERATOR
-- Setiap tim harus memiliki minimal 3 respons yang sudah dijawab sebelum FINAL_EXCHANGE atau CLOSE dapat dipilih.
+- Setiap tim harus memiliki minimal 5 respons (5 babak berpasangan) sebelum FINAL_EXCHANGE atau CLOSE dapat dipilih.
 - Kedua tim harus memiliki jumlah respons yang sama sebelum FINAL_EXCHANGE atau CLOSE. Jika jumlahnya berbeda, pilih CONTINUE agar kesempatan tetap seimbang.
-- Maksimal 5 respons utama per tim. Setelah itu, pilih FINAL_EXCHANGE atau CLOSE.
+- Maksimal 10 respons utama per tim (10 babak). Setelah itu, pilih FINAL_EXCHANGE atau CLOSE.
 - Pilih CONTINUE jika masih ada argumen penting yang baru diajukan dan belum mendapat kesempatan wajar untuk dijawab, atau debat masih berkembang secara substantif.
 - Pilih FINAL_EXCHANGE jika kedua tim telah mendapat kesempatan seimbang dan masih ada benturan penting yang layak diberi satu respons terakhir dari masing-masing tim.
-- Pilih CLOSE hanya jika kesempatan seimbang, kedua tim sudah mendapat minimal 3 respons, tidak ada argumen inti yang masih membutuhkan kesempatan balasan yang wajar, dan pertukaran berikutnya kemungkinan hanya mengulang poin.
+- Pilih CLOSE hanya jika kesempatan seimbang, kedua tim sudah mendapat minimal 5 respons, tidak ada argumen inti yang masih membutuhkan kesempatan balasan yang wajar, dan pertukaran berikutnya kemungkinan hanya mengulang poin.
 - Jangan memilih CLOSE hanya karena satu tim menghindari argumen lawan. Catat argumen tersebut sebagai unanswered/dropped dan pertimbangkan apakah tim lawan sudah memperoleh kesempatan menjawabnya.
 - Argumen baru tidak menghapus argumen lama yang belum dijawab. Lacak status tiap argumen penting: ANSWERED, PARTIALLY ANSWERED, atau DROPPED.
 - Moderator hanya mengatur alur debat. Penilaian dan penentuan pemenang sepenuhnya tugas panel juri.
@@ -373,10 +376,10 @@ ${transcript}`;
     }).join('');
 
     $('debate-view').innerHTML = `
-      <div class="match-header"><div class="match-title"><div class="eyebrow">02 / LIVE DEBATE</div><h2>${escapeHTML(match.topic)}</h2><p>Debat dinamis · ${done} giliran terjawab · Maks. ${MAX_TURNS_PER_TEAM} giliran utama per tim</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button><button class="button button-ghost" type="button" data-action="new-match">+ Pertandingan baru</button></div></div>
+      <div class="match-header"><div class="match-title"><div class="eyebrow">02 / LIVE DEBATE</div><h2>${escapeHTML(match.topic)}</h2><p>Debat dinamis · ${done} giliran terjawab · ${MIN_ROUNDS}–${MAX_ROUNDS} babak</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button><button class="button button-ghost" type="button" data-action="new-match">+ Pertandingan baru</button></div></div>
       <div class="match-meta"><div class="meta-card"><div class="meta-label">Mosi debat</div><div class="meta-value">${escapeHTML(match.topic)}</div></div><div class="meta-card"><div class="meta-label">Team A · ${escapeHTML(match.teamA.name)}</div><div class="meta-value">${escapeHTML(participantTypeLabel(match.teamA))} · ${escapeHTML(match.teamA.model || 'Identitas belum dicatat')} ${sideChip(match.teamA.side)}</div></div><div class="meta-card"><div class="meta-label">Team B · ${escapeHTML(match.teamB.name)}</div><div class="meta-value">${escapeHTML(participantTypeLabel(match.teamB))} · ${escapeHTML(match.teamB.model || 'Identitas belum dicatat')} ${sideChip(match.teamB.side)}</div></div></div>
       <div class="progress-card"><div class="progress-top"><span>Progres pertandingan</span><strong>${done} / ${progressTotal} giliran · ${progress}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div></div>
-      <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>${match.status === 'debate_closed' ? 'Debat resmi ditutup' : match.finalExchange ? 'Final exchange selesai' : 'Batas giliran utama tercapai'}</h3><p>${match.status === 'debate_closed' ? 'Transkrip siap dinilai oleh panel lima juri.' : match.finalExchange ? 'Kedua tim telah menyampaikan respons terakhir. Tutup debat untuk memulai penilaian.' : 'Kedua tim telah menyelesaikan lima giliran utama. Moderator dapat menutup debat atau meminta final exchange.'}</p>${match.status === 'debate_closed' ? '<button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button>' : match.finalExchange ? '<button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button>' : '<button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Evaluasi moderator</button><button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>'}</div>` : `
+      <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>${match.status === 'debate_closed' ? 'Debat resmi ditutup' : match.finalExchange ? 'Final exchange selesai' : 'Batas giliran utama tercapai'}</h3><p>${match.status === 'debate_closed' ? 'Transkrip siap dinilai oleh panel lima juri.' : match.finalExchange ? 'Kedua tim telah menyampaikan respons terakhir. Tutup debat untuk memulai penilaian.' : 'Batas ${MAX_ROUNDS} babak utama tercapai. Moderator dapat menutup debat atau meminta final exchange.'}</p>${match.status === 'debate_closed' ? '<button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button>' : match.finalExchange ? '<button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button>' : '<button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Evaluasi moderator</button><button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>'}</div>` : `
         <div class="turn-topline"><span class="round-label">ROUND ${String(activeTurn.round).padStart(2, '0')}</span><span class="small-muted">GILIRAN ${index + 1} DARI ${progressTotal}</span></div>
         <h3 class="turn-stage">${escapeHTML(activeTurn.stage)}</h3><p class="turn-description">${escapeHTML(stageDescription(activeTurn.stage))}</p>
         <div class="speaker-card"><span class="speaker-avatar ${activeTurn.team.toLowerCase()}">${activeTurn.team}</span><div class="speaker-info"><strong>${escapeHTML(currentTeam.name)}</strong><small>${escapeHTML(participantTypeLabel(currentTeam))} · ${escapeHTML(currentTeam.model || 'Identitas belum dicatat')} · Team ${activeTurn.team} · ${currentTeam.side}</small></div>${sideChip(currentTeam.side)}</div>
@@ -386,7 +389,7 @@ ${transcript}`;
         <div class="turn-submit-row"><small>Tempel seluruh jawaban, termasuk poin dan referensi yang diberikan AI.</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
         <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${progressTotal})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
       <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>
-      ${!match.finalExchange && !isComplete && countA >= MIN_TURNS_PER_TEAM && countB >= MIN_TURNS_PER_TEAM ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum 3 giliran per tim tercapai.</strong><p>${canStartFinal ? 'Kesempatan kedua tim seimbang. Moderator dapat memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.' : 'Jumlah respons kedua tim belum seimbang. Selesaikan giliran yang tertunda sebelum menutup debat atau memulai final exchange.'}</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button>${canCloseEarly ? '<button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button>' : ''}${canStartFinal ? '<button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>' : ''}</div></div>` : ''}
+      ${!match.finalExchange && !isComplete && countA >= MIN_TURNS_PER_TEAM && countB >= MIN_TURNS_PER_TEAM ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum ${MIN_ROUNDS} babak per pertandingan tercapai.</strong><p>${canStartFinal ? 'Kesempatan kedua tim seimbang. Moderator dapat memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.' : 'Jumlah respons kedua tim belum seimbang. Selesaikan giliran yang tertunda sebelum menutup debat atau memulai final exchange.'}</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button>${canCloseEarly ? '<button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button>' : ''}${canStartFinal ? '<button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>' : ''}</div></div>` : ''}
       
       ${match.status === 'debate_closed' ? `<div class="moderator-bar panel"><strong>Debat resmi ditutup.</strong><p>Transkrip siap dinilai oleh panel juri.</p></div>` : ''}`;
   }
@@ -536,7 +539,7 @@ ${transcript}`;
       `- Mode: ${matchMode(match) === 'ai' ? 'Fully AI-Driven' : 'Debat Manual'}`,
       `- Team A: ${match.teamA.name} (${participantTypeLabel(match.teamA)}; ${match.teamA.model || 'identitas tidak dicatat'}) · ${match.teamA.side}`,
       `- Team B: ${match.teamB.name} (${participantTypeLabel(match.teamB)}; ${match.teamB.model || 'identitas tidak dicatat'}) · ${match.teamB.side}`,
-      `- Format debat: Dinamis · maksimal 5 giliran utama per tim${match.finalExchange ? ' + final exchange' : ''}`,
+      `- Format debat: Dinamis · ${MIN_ROUNDS}–${MAX_ROUNDS} babak (${MIN_TURNS_PER_TEAM}–${MAX_TURNS_PER_TEAM} respons per tim)${match.finalExchange ? ' + final exchange' : ''}`,
       '',
       '## Konteks tambahan',
       match.context || 'Tidak ada.',
@@ -699,7 +702,7 @@ ${transcript}`;
       const aCount = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const bCount = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       if (match.finalExchange || aCount < MIN_TURNS_PER_TEAM || bCount < MIN_TURNS_PER_TEAM || aCount !== bCount) {
-        showToast('CLOSE hanya dapat dilakukan setelah minimal 3 giliran yang seimbang per tim dan sebelum final exchange.');
+        showToast(`CLOSE hanya dapat dilakukan setelah minimal ${MIN_ROUNDS} babak yang seimbang dan sebelum final exchange.`);
         return;
       }
       match.turns = match.turns.filter(t => String(t.response || '').trim());
@@ -712,7 +715,7 @@ ${transcript}`;
       const aCount = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const bCount = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       if (aCount < MIN_TURNS_PER_TEAM || bCount < MIN_TURNS_PER_TEAM || aCount !== bCount) {
-        showToast('Setiap tim harus menyelesaikan minimal 3 giliran dengan jumlah respons seimbang sebelum final exchange.');
+        showToast(`Setiap tim harus menyelesaikan minimal ${MIN_ROUNDS} babak dengan jumlah respons seimbang sebelum final exchange.`);
         return;
       }
       if (!match.finalExchange) {
