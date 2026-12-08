@@ -47,6 +47,8 @@ jobs:
       - name: Prepare CI Wrangler config
         run: |
           WRANGLER_OUTPUT=wrangler.ci.jsonc node scripts/prepare-wrangler-config.mjs
+      - name: Apply D1 migrations locally
+        run: npx wrangler d1 migrations apply ada-debate-arena --local --config wrangler.ci.jsonc
       - name: Wrangler dry run
         run: npx wrangler deploy --dry-run --config wrangler.ci.jsonc
 
