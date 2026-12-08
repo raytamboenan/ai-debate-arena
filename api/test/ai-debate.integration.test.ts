@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { Pool } from 'pg';
+import pg from 'pg';
+const { Pool } = pg;
 import type { Queue } from 'bullmq';
 import { AIDebateService } from '../src/services/ai-debate.js';
 import type { JudgeProfile } from '../src/providers/judge/types.js';
