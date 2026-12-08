@@ -13,6 +13,7 @@ test('PostgreSQL-backed AI debate completes five rounds and publishes only a fiv
 }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const ownerId = 'ai-debate-integration-' + randomUUID();
+  const secondOwnerId = 'ai-debate-integration-budget-' + randomUUID();
   const profile = (judgeId: string): JudgeProfile => ({
     judgeId,
     provider: 'openai-compatible',
@@ -84,7 +85,7 @@ test('PostgreSQL-backed AI debate completes five rounds and publishes only a fiv
     { teamA, teamB, moderator },
     judges,
     provider,
-    { maxMatchCostUsd: 1, dailyBudgetUsd: 100, maxRounds: 5 }
+    { maxMatchCostUsd: 1, dailyBudgetUsd: 0.35, maxRounds: 5 }
   );
 
   try {
@@ -96,6 +97,16 @@ test('PostgreSQL-backed AI debate completes five rounds and publishes only a fiv
     }, 'integration-' + randomUUID());
     const matchId = created.match.matchId;
     assert.equal(created.match.status, 'queued');
+
+    await assert.rejects(
+      service.createMatch(secondOwnerId, {
+        topic: 'Should public AI models be audited?',
+        context: '',
+        language: 'en',
+        teamASide: 'PRO'
+      }, 'integration-budget-' + randomUUID()),
+      (error: unknown) => error instanceof Error && error.message.includes('global daily AI debate budget')
+    );
 
     await service.processMatch(matchId, ownerId);
     const result = await service.getMatch(ownerId, matchId);
@@ -128,8 +139,8 @@ test('PostgreSQL-backed AI debate completes five rounds and publishes only a fiv
     assert.equal(usage.rows[0].status, 'recorded');
     assert.ok(Number(usage.rows[0].actual_cost) > 0);
   } finally {
-    await pool.query('DELETE FROM provider_usage WHERE owner_id = $1', [ownerId]);
-    await pool.query('DELETE FROM app_users WHERE user_id = $1', [ownerId]);
+    await pool.query('DELETE FROM provider_usage WHERE owner_id = ANY($1::text[])', [[ownerId, secondOwnerId]]);
+    await pool.query('DELETE FROM app_users WHERE user_id = ANY($1::text[])', [[ownerId, secondOwnerId]]);
     await pool.end();
   }
 });
