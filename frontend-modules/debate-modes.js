@@ -95,7 +95,7 @@
     if (domainCount >= 4) rounds = 7;
     if (/\b(kebijakan|regulasi|implementasi|trade.?off|dampak|anggaran|reformasi)\b/.test(text)) rounds = Math.max(rounds, 7);
     if (/\b(internasional|global|geopolitik|lintas negara|multinasional)\b/.test(text)) rounds = Math.max(rounds, 8);
-    if (/\b(multidimensi|multi.?sektor|sistemik|komprehensif|sangat kompleks)\b/.test(text)) rounds = MAX_ROUNDS;
+    if (/\b(multidimensi|multidimensional|multi.?sektor|sistemik|systemic|komprehensif|comprehensive|sangat kompleks|highly complex)\b/.test(text)) rounds = MAX_ROUNDS;
     return clampRoundCount(rounds);
   }
 
