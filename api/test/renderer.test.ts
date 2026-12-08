@@ -46,6 +46,7 @@ test('preview selects opening, a speaker segment, and judge reveal', () => {
     { sceneId: 'speaker', kind: 'speaker', title: 'Speaker', shotId: 'medium', durationMs: 2000, sourceTurnId: 'turn-1', speakerTeam: 'A' as const },
     { sceneId: 'listener', kind: 'listener', title: 'Listener', shotId: 'reaction', durationMs: 1000, sourceTurnId: 'turn-1', speakerTeam: 'B' as const },
     { sceneId: 'judge', kind: 'judge-reveal', title: 'Judge reveal', shotId: 'judge', durationMs: 1000 },
+    { sceneId: 'verdict', kind: 'verdict', title: 'Final verdict', shotId: 'final-verdict', durationMs: 1000 },
     { sceneId: 'closing', kind: 'closing', title: 'Closing', shotId: 'wide', durationMs: 1000 }
   ];
   const preview = normalizeScenes(scenes, {}, true);
