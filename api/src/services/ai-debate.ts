@@ -360,13 +360,12 @@ export class AIDebateService {
         }
         matchId = row.match_id;
       } else {
-        const spent = await client.query<{ total: string }>(
-          "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE operation = 'ai_debate_match' AND created_at >= date_trunc('day', NOW())",
-          []
+        const reserved = await client.query<{ total: string }>(
+          "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
         );
-        const dailySpent = Number(spent.rows[0]?.total || 0);
-        if (dailySpent + configuration.estimatedMaxCostUsd > this.limits.dailyBudgetUsd) {
-          throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Starting this match would exceed the configured daily AI debate budget.');
+        const dailyReserved = Number(reserved.rows[0]?.total || 0);
+        if (dailyReserved + configuration.estimatedMaxCostUsd > this.limits.dailyBudgetUsd) {
+          throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Starting this match would exceed the global daily AI debate budget.');
         }
 
         const insert = await client.query<{ match_id: string }>(
@@ -571,12 +570,16 @@ export class AIDebateService {
         throw new AppError(409, 'AI_DEBATE_MATCH_COST_LIMIT', 'The current per-match spending cap no longer permits this retry.');
       }
 
-      const otherReservations = await client.query<{ total: string }>(
-        "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE operation = 'ai_debate_match' AND ai_debate_match_id <> $1 AND created_at >= date_trunc('day', NOW())",
+      const reserved = await client.query<{ total: string }>(
+        "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
+      );
+      const used = await client.query<{ total: string }>(
+        'SELECT COALESCE(SUM(estimated_cost_usd), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
         [matchId]
       );
-      if (Number(otherReservations.rows[0]?.total || 0) + Number(match.estimated_max_cost_usd) > this.limits.dailyBudgetUsd) {
-        throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Retrying this match would exceed the configured daily AI debate budget.');
+      const remaining = Math.max(0, Number(match.estimated_max_cost_usd) - Number(used.rows[0]?.total || 0));
+      if (Number(reserved.rows[0]?.total || 0) + remaining > this.limits.dailyBudgetUsd) {
+        throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Retrying this match would exceed the global daily AI debate budget.');
       }
       await client.query(
         "UPDATE ai_debate_matches SET status = 'queued', error_code = NULL, error_message = NULL, updated_at = NOW() WHERE owner_id = $1 AND match_id = $2",
@@ -759,6 +762,13 @@ export class AIDebateService {
       if (!row || row.status === 'cancelled') throw new AppError(409, 'AI_DEBATE_CANCELLED', 'The debate has been cancelled.');
       if (Number(row.estimated_max_cost_usd) > this.limits.maxMatchCostUsd || this.limits.maxMatchCostUsd <= 0) {
         throw new AppError(409, 'AI_DEBATE_MATCH_COST_LIMIT', 'The current per-match spending cap no longer permits another provider call.');
+      }
+      await client.query('SELECT guard_id FROM ai_debate_budget_guard WHERE guard_id = 1 FOR UPDATE');
+      const dailyReserved = await client.query<{ total: string }>(
+        "SELECT (SELECT COALESCE(SUM(estimated_cost_usd), 0) FROM ai_debate_provider_calls WHERE started_at >= date_trunc('day', NOW())) + (SELECT COALESCE(SUM(GREATEST(m.estimated_max_cost_usd - COALESCE(c.total_cost, 0), 0)), 0) FROM ai_debate_matches m LEFT JOIN (SELECT match_id, SUM(estimated_cost_usd) AS total_cost FROM ai_debate_provider_calls GROUP BY match_id) c ON c.match_id = m.match_id WHERE m.status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging')) AS total"
+      );
+      if (Number(dailyReserved.rows[0]?.total || 0) > this.limits.dailyBudgetUsd || this.limits.dailyBudgetUsd <= 0) {
+        throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'The global daily AI debate budget has been reserved by active matches.');
       }
       const used = await client.query<{ total: string }>(
         'SELECT COALESCE(SUM(estimated_cost_usd), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
