@@ -121,6 +121,10 @@ test('legacy localStorage matches migrate in place without losing debate history
 
   assert.equal(migrated.id, 'legacy-match-01');
   assert.equal(migrated.topic, 'Should AI be regulated?');
+  assert.equal(migrated.mode, 'manual');
+  assert.equal(migrated.teamA.participantType, 'human');
+  assert.equal(migrated.teamB.participantType, 'human');
+  assert.equal(migrated.teamA.participantTypeDetail, '');
   assert.equal(migrated.schemaVersion, 1);
   assert.equal(migrated.turns[0].id, 'turn-legacy-match-01-1');
   assert.equal(migrated.turns[0].response, 'A saved legacy response.');
@@ -129,6 +133,18 @@ test('legacy localStorage matches migrate in place without losing debate history
     JSON.parse(JSON.stringify(migrated.turns[0].judgeEvaluations)),
     { status: 'not-requested', rubricVersion: 'arena-rubric-v1', judges: [] }
   );
+});
+
+test('legacy AI model profiles migrate as external AI participants', () => {
+  const match = legacyMatch('legacy-ai-match');
+  match.teamA.model = 'ChatGPT';
+  match.teamB.model = 'Gemini';
+  const app = bootApp({ matches: [match], currentMatchId: match.id });
+  const migrated = readSavedMatch(app);
+
+  assert.equal(migrated.mode, 'manual');
+  assert.equal(migrated.teamA.participantType, 'ai');
+  assert.equal(migrated.teamB.participantType, 'ai');
 });
 
 test('legacy JSON backups import safely and remain exportable as version 3', async () => {
