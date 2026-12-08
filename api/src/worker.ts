@@ -151,7 +151,7 @@ worker.on('failed', async (job, error) => {
       }
     }
   } catch (markError) {
-    console.error('Unable to persist background job failure state', markError);
+    workerLog('error', 'job.failure_state_persist_failed', { error: markError instanceof Error ? markError.message : String(markError) });
   }
 });
 
