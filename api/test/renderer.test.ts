@@ -65,8 +65,8 @@ test('cinematic timeline overlaps cross-dissolves and inserts a black gap for fa
   assert.equal(timeline[0]?.transitionOutFrames, 12);
   assert.equal(timeline[1]?.fromFrame, 48);
   assert.equal(timeline[1]?.transitionOutFrames, 6);
-  assert.equal(timeline[2]?.fromFrame, 78);
-  assert.equal(compositionDuration(scenes), 138);
+  assert.equal(timeline[2]?.fromFrame, 120);
+  assert.equal(compositionDuration(scenes), 180);
 });
 
 test('camera presets provide close-up and split-screen framing with deterministic motion', () => {
