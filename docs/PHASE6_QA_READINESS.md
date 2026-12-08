@@ -6,7 +6,7 @@
 
 - Repository: `raytamboenan/ai-debate-arena`
 - Baseline branch: `main`
-- Baseline commit: `b558c028d1fd911c118fc893ec94562c2dc67b1e`
+- Baseline commit after Phase 6 QA PR merge: `bae6a10d5e119d3aa89b8d43727be903abf295ca`
 - The existing Phase 1 frontend and Phase 2 API workflows were green on the baseline commit.
 - This baseline confirms automated build/test health only. It does not establish that real provider media generation or a complete production MP4 has been validated.
 
@@ -19,6 +19,11 @@
 5. Final MP4 exports now fail closed unless every required speaker avatar clip has verified lip-sync. Preview renders may show unverified clips, but they carry an explicit on-screen disclosure.
 6. Added renderer tests for preview selection and final-render lip-sync gating.
 7. Added the Phase 6 branch to both CI workflows.
+8. Added a renderer judging-data contract for response-level score cards and the match-level final verdict.
+9. Connected Remotion response reveal scenes to the latest five-judge batch whose response hash matches the exact snapshotted response. Stale response evaluations are ignored; snapshot evaluations remain available for manual/offline entries.
+10. Connected the final verdict scene to the existing five match-level judges. Team averages and a winner are emitted only when exactly five judges are complete and every Team A/Team B rubric value is valid.
+11. Expanded the short preview to include the final verdict and added tests for partial, invalid, complete, and draw outcomes.
+12. Included judging data in render idempotency so changed scores do not reuse a render job keyed only by scene layout and visual settings.
 
 ## Automated QA coverage
 
@@ -32,7 +37,7 @@
 | Missing moderator narration | Renderer preflight test | Existing coverage |
 | Caption timing and SRT output | Renderer unit test | Existing coverage |
 | Preview scene selection | Renderer unit test | API CI pending |
-| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |
+| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |\n| Response-level five-judge score card | Judge data normalization and Remotion reveal | New tests, CI pending |\n| Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | New tests, CI pending |\n| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | New test, CI pending |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
@@ -56,8 +61,8 @@ These are not safe to describe as completed merely because the renderer can prod
 
 **No-go for general availability and production pilot at this point.**
 
-A limited pilot may begin only after:
-- the cinematic and score-data blockers above are resolved or explicitly scoped out of the pilot;
+The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.\n\nA limited pilot may begin only after:
+- the remaining cinematic, reaction-media, music, output-verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
 - a real Indonesian and English provider benchmark passes;
 - all avatar/voice profiles have documented rights and consent approval;
 - authentication and production infrastructure are deployed and security-reviewed;
