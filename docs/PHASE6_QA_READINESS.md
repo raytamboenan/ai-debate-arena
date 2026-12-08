@@ -44,7 +44,8 @@
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
-| Production quotas and provider spend | Requires configured providers and budgets | Not yet validated |\n| API Docker image packaging | Container build in GitHub Actions | Pending |
+| Production quotas and provider spend | Requires configured providers and budgets | Not yet validated |
+| API Docker image packaging | Container build in GitHub Actions | Pending |
 
 ## Release blockers found during QA
 
