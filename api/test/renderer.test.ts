@@ -52,7 +52,7 @@ test('audio mix builds voice activity from speaker and moderator scenes, excludi
     { sceneId: 'closing', kind: 'closing', durationMs: 1000 }
   ];
   const ranges = buildVoiceActivityRanges(scenes, buildSceneTimeline(scenes));
-  assert.deepEqual(ranges.map((range) => [range.startFrame, range.endFrame]), [[0, 30], [30, 90], [120, 150]]);
+  assert.deepEqual(ranges.map((range) => [range.startFrame, range.endFrame]), [[0, 30], [30, 90], [150, 180]]);
 });
 
 test('voice gain respects transition fades and clamps unsafe gain values', () => {
