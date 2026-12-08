@@ -439,8 +439,8 @@
       notify('Konfirmasi hak penggunaan musik sebelum upload.');
       return;
     }
-    const isWav = file.type === 'audio/wav' || /\.wav$/i.test(file.name);
-    const isMp3 = file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name);
+    const isWav = /\.wav$/i.test(file.name) && (!file.type || file.type === 'audio/wav');
+    const isMp3 = /\.mp3$/i.test(file.name) && (!file.type || file.type === 'audio/mpeg');
     if (!isWav && !isMp3) {
       notify('Gunakan file musik MP3 atau WAV.');
       return;
