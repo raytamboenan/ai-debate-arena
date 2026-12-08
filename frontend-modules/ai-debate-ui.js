@@ -366,6 +366,13 @@
   $('ai-start-button').addEventListener('click', function () { void startMatch(); });
   $('ai-topic').addEventListener('input', updateStartButton);
   $('ai-refresh-history').addEventListener('click', function () { void refreshHistory(); });
+  window.addEventListener('ada:auth-state-changed', function () {
+    var setup = $('ai-setup-view');
+    if (setup && !setup.classList.contains('hidden')) {
+      void refreshConfiguration();
+      void refreshHistory();
+    }
+  });
 
   window.ADAAIDebateUI = Object.freeze({
     setNavigator: function (callback) { navigator = typeof callback === 'function' ? callback : function () {}; },
