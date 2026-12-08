@@ -38,7 +38,7 @@ The engine reports only public provider/model metadata to the browser. API keys 
 
 ## 3. Cost controls
 
-Set both values to positive numbers before enabling the engine:
+Set both values to positive numbers before enabling the engine. The daily budget is global across all users and is reserved under a database lock to prevent concurrent matches from overspending:
 
 - `DEBATE_MAX_MATCH_COST_USD`
 - `DEBATE_DAILY_BUDGET_USD`
@@ -74,6 +74,7 @@ The browser uses a generic OIDC Authorization Code + PKCE client. Configure thes
 
 - `ada-auth-issuer`
 - `ada-auth-client-id`
+- `ada-auth-audience` (when the identity provider requires an explicit API audience parameter)
 - `ada-auth-authorization-endpoint`
 - `ada-auth-token-endpoint`
 - `ada-auth-redirect-uri`
