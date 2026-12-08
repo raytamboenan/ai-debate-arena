@@ -2,18 +2,43 @@ import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { bundle } from '@remotion/bundler';
-import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
+import { combineChunks, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { buildCaptionCues, toSrt } from './captions.js';
 import { validateRenderInput, validateRenderOutputs } from './quality.js';
 import { compositionDuration } from './timeline.js';
 import type { ListenerReactionAsset, MusicBedAsset, RendererAsset, RendererInput } from './types.js';
 import { buildSceneTimeline } from './timeline.js';
+import { buildRenderSegments, renderPendingSegments, type RenderSegment } from './segments.js';
+
+export type RenderSegmentCheckpoint = RenderSegment & {
+  videoSourcePath: string;
+  audioSourcePath: string;
+};
+
+export type RenderSegmentOutput = {
+  videoPath: string;
+  audioPath: string;
+};
+
+export type RenderSegmentOptions = {
+  framesPerSegment?: number;
+  concurrency?: number;
+  offthreadVideoThreads?: number;
+  offthreadVideoCacheSizeInBytes?: number;
+  timeoutInMilliseconds?: number;
+  resumeSegments?: RenderSegmentCheckpoint[];
+  onSegmentStarted?: (segment: RenderSegment) => Promise<void>;
+  onSegmentCompleted?: (segment: RenderSegment, output: RenderSegmentOutput) => Promise<void>;
+  onSegmentReused?: (segment: RenderSegment) => Promise<void>;
+  onSegmentFailed?: (segment: RenderSegment, error: Error) => Promise<void>;
+};
 
 export type RenderRequest = Omit<RendererInput, 'assets' | 'listenerReactions' | 'musicBed'> & {
   assets: Array<RendererAsset & { audioSourcePath: string; videoSourcePath?: string }>;
   listenerReactions: Array<Omit<ListenerReactionAsset, 'videoPath'> & { videoSourcePath: string }>;
   musicBed?: Omit<MusicBedAsset, 'audioPath'> & { audioSourcePath: string } | null;
   outputDirectory: string;
+  segmentOptions?: RenderSegmentOptions;
 };
 
 export async function renderToMp4(
@@ -80,18 +105,98 @@ export async function renderToMp4(
       serveUrl, id: 'AdaDebateMaster', inputProps
     });
     const durationInFrames = compositionDuration(scenes);
-    const mp4Path = path.join(request.outputDirectory, 'preview.mp4'.replace('preview', request.preview ? 'preview' : 'final'));
-    await renderMedia({
-      composition: { ...composition, durationInFrames },
-      serveUrl,
-      codec: 'h264',
-      audioCodec: 'aac',
-      pixelFormat: 'yuv420p',
-      outputLocation: mp4Path,
-      inputProps,
-      concurrency: 2,
-      onProgress: async ({ progress }) => onProgress(Math.max(0, Math.min(95, Math.round(progress * 95))))
+    const mp4Path = path.join(request.outputDirectory, request.preview ? 'preview.mp4' : 'final.mp4');
+    const segmentDirectory = path.join(temporary, 'segments');
+    await mkdir(segmentDirectory, { recursive: true });
+    const segmentPlan = buildRenderSegments(
+      durationInFrames,
+      request.segmentOptions?.framesPerSegment || 900
+    );
+    const segmentOutputs = new Map<number, RenderSegmentOutput>();
+    for (const checkpoint of request.segmentOptions?.resumeSegments || []) {
+      const segment = segmentPlan.segments.find((item) =>
+        item.index === checkpoint.index &&
+        item.startFrame === checkpoint.startFrame &&
+        item.endFrame === checkpoint.endFrame
+      );
+      if (!segment) continue;
+      const videoPath = path.join(segmentDirectory, 'segment-' + String(segment.index).padStart(4, '0') + '.ts');
+      const audioPath = path.join(segmentDirectory, 'segment-' + String(segment.index).padStart(4, '0') + '.aac');
+      await cp(checkpoint.videoSourcePath, videoPath);
+      await cp(checkpoint.audioSourcePath, audioPath);
+      segmentOutputs.set(segment.index, { videoPath, audioPath });
+    }
+
+    let completedFrames = 0;
+    const renderConcurrency = request.segmentOptions?.concurrency || 2;
+    const segmentResults = await renderPendingSegments(
+      segmentPlan.segments,
+      segmentOutputs,
+      async (segment) => {
+        const suffix = String(segment.index).padStart(4, '0');
+        const videoPath = path.join(segmentDirectory, 'segment-' + suffix + '.ts');
+        const audioPath = path.join(segmentDirectory, 'segment-' + suffix + '.aac');
+        await renderMedia({
+          composition: { ...composition, durationInFrames },
+          serveUrl,
+          codec: 'h264-ts',
+          audioCodec: 'aac',
+          pixelFormat: 'yuv420p',
+          outputLocation: videoPath,
+          separateAudioTo: audioPath,
+          inputProps,
+          frameRange: [segment.startFrame, segment.endFrame],
+          compositionStart: 0,
+          enforceAudioTrack: true,
+          numberOfGifLoops: null,
+          forSeamlessAacConcatenation: true,
+          concurrency: renderConcurrency,
+          offthreadVideoThreads: request.segmentOptions?.offthreadVideoThreads || 2,
+          offthreadVideoCacheSizeInBytes: request.segmentOptions?.offthreadVideoCacheSizeInBytes || 268435456,
+          timeoutInMilliseconds: request.segmentOptions?.timeoutInMilliseconds || 30000,
+          onProgress: async ({ progress }) => {
+            const renderedFrames = completedFrames + segment.frameCount * progress;
+            await onProgress(Math.max(5, Math.min(82, Math.round(5 + (renderedFrames / durationInFrames) * 77))));
+          }
+        });
+        return { videoPath, audioPath };
+      },
+      {
+        onSegmentStarted: request.segmentOptions?.onSegmentStarted,
+        onSegmentCompleted: request.segmentOptions?.onSegmentCompleted,
+        onSegmentFailed: request.segmentOptions?.onSegmentFailed,
+        onSegmentReused: async (segment) => {
+          completedFrames += segment.frameCount;
+          await request.segmentOptions?.onSegmentReused?.(segment);
+          await onProgress(Math.max(5, Math.min(82, Math.round(5 + (completedFrames / durationInFrames) * 77))));
+        },
+        onCompleted: async (segment, output) => {
+          completedFrames += segment.frameCount;
+          await request.segmentOptions?.onSegmentCompleted?.(segment, output);
+          await onProgress(Math.max(5, Math.min(82, Math.round(5 + (completedFrames / durationInFrames) * 77))));
+        }
+      }
+    );
+
+    const orderedSegments = segmentPlan.segments.map((segment) => {
+      const output = segmentResults.get(segment.index);
+      if (!output) throw new Error('A render segment is missing its completed checkpoint.');
+      return output;
     });
+    await onProgress(84);
+    await combineChunks({
+      outputLocation: mp4Path,
+      videoFiles: orderedSegments.map((segment) => segment.videoPath),
+      audioFiles: orderedSegments.map((segment) => segment.audioPath),
+      codec: 'h264',
+      fps: composition.fps,
+      framesPerChunk: segmentPlan.framesPerChunk,
+      audioCodec: 'aac',
+      preferLossless: false,
+      compositionDurationInFrames: durationInFrames,
+      onProgress: async ({ totalProgress }) => onProgress(Math.max(84, Math.min(90, Math.round(84 + totalProgress * 6))))
+    });
+    await onProgress(91);
     const srtPath = path.join(request.outputDirectory, 'captions.srt');
     const sceneTimings = buildSceneTimeline(request.scenes);
     const cues = request.scenes.flatMap((scene, index) => {
