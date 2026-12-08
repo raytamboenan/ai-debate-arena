@@ -43,6 +43,11 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32),
   JWT_ISSUER: z.string().min(1),
   JWT_AUDIENCE: z.string().min(1),
+  AUTH_MODE: z.enum(['local-hs256', 'oidc']).default('local-hs256'),
+  AUTH_JWKS_URL: z.string().url().optional(),
+  AUTH_ISSUER: z.string().min(1).optional(),
+  AUTH_AUDIENCE: z.string().min(1).optional(),
+  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256'),
   CORS_ORIGINS: z.string().min(1),
   OPS_METRICS_TOKEN: z.string().min(32).optional(),
   S3_ENDPOINT: z.string().url().optional(),
@@ -262,7 +267,13 @@ const judgeProfiles = [
   makeJudgeProfile('judge-5', env.JUDGE_5_PROVIDER, env.JUDGE_5_MODEL, env.JUDGE_5_MODEL_VERSION, env.JUDGE_5_BASE_URL, env.JUDGE_5_API_KEY, env.JUDGE_5_ESTIMATED_COST_USD)
 ].filter((profile): profile is JudgeProfile => profile !== null);
 
+if (env.AUTH_MODE === 'oidc' && (!env.AUTH_JWKS_URL || !env.AUTH_ISSUER || !env.AUTH_AUDIENCE)) {
+  throw new Error('AUTH_JWKS_URL, AUTH_ISSUER, and AUTH_AUDIENCE are required when AUTH_MODE=oidc.');
+}
+
 if (env.NODE_ENV === 'production') {
+  if (env.AUTH_MODE !== 'oidc') throw new Error('Production requires AUTH_MODE=oidc; local HS256 authentication is development-only.');
+  if (!env.AUTH_JWKS_URL?.startsWith('https://')) throw new Error('Production AUTH_JWKS_URL must use HTTPS.');
   if (!env.DATABASE_SSL) throw new Error('DATABASE_SSL=true is required in production.');
   if (env.CORS_ORIGINS.split(',').some((origin) => !origin.trim().startsWith('https://'))) {
     throw new Error('Production CORS_ORIGINS must contain HTTPS origins only.');
@@ -294,6 +305,11 @@ export const config = Object.freeze({
   jwtSecret: env.JWT_SECRET,
   jwtIssuer: env.JWT_ISSUER,
   jwtAudience: env.JWT_AUDIENCE,
+  authMode: env.AUTH_MODE,
+  authJwksUrl: env.AUTH_JWKS_URL,
+  authIssuer: env.AUTH_ISSUER,
+  authAudience: env.AUTH_AUDIENCE,
+  authAllowedAlgorithms: env.AUTH_ALLOWED_ALGORITHMS.split(',').map((algorithm) => algorithm.trim()).filter(Boolean),
   corsOrigins: env.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
   opsMetricsToken: env.OPS_METRICS_TOKEN,
   s3Endpoint: env.S3_ENDPOINT,
