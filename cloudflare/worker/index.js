@@ -409,7 +409,7 @@ async function createMatch(request, env, ownerId) {
 async function cancelMatch(request, env, ownerId, matchId) {
   assertAllowedOrigin(request, env);
   const existing = await env.DB.prepare(
-    "SELECT status FROM ai_debate_matches WHERE match_id = ? AND owner_id = ?"
+    "SELECT status, retry_count FROM ai_debate_matches WHERE match_id = ? AND owner_id = ?"
   ).bind(matchId, ownerId).first();
   if (!existing) throw new HttpError(404, "MATCH_NOT_FOUND", "Pertandingan tidak ditemukan.");
   await env.DB.prepare(
