@@ -148,14 +148,29 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function closeModeMenu() {
+    if (!$('mode-switch-menu')) return;
+    $('mode-switch-menu').classList.add('hidden');
+    $('nav-mode-switch').setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleModeMenu() {
+    const menu = $('mode-switch-menu');
+    const opening = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !opening);
+    $('nav-mode-switch').setAttribute('aria-expanded', String(opening));
+  }
+
   function selectMode(mode) {
     if (!['manual', 'ai'].includes(mode)) return;
+    closeModeMenu();
     activeMode = mode;
     document.body.dataset.debateMode = mode;
     setView(mode === 'manual' ? 'setup' : 'ai-setup');
   }
 
   function showModeSelector() {
+    closeModeMenu();
     activeMode = null;
     delete document.body.dataset.debateMode;
     setView('mode-select');
@@ -792,6 +807,7 @@ ${transcript}`;
   }
 
   document.addEventListener('click', (event) => {
+    if (!event.target.closest('#topbar-right')) closeModeMenu();
     const modeButton = event.target.closest('[data-select-mode]');
     if (modeButton) { selectMode(modeButton.dataset.selectMode); return; }
     const actionButton = event.target.closest('[data-action]');
@@ -837,7 +853,7 @@ ${transcript}`;
   $('nav-arena').addEventListener('click', () => setView(activeMode === 'ai' ? 'ai-setup' : 'setup'));
   $('resume-match-button').addEventListener('click', resumeCurrentMatch);
   $('brand-home').addEventListener('click', (event) => { event.preventDefault(); showModeSelector(); });
-  $('nav-mode-switch').addEventListener('click', showModeSelector);
+  $('nav-mode-switch').addEventListener('click', toggleModeMenu);
   $('topic').addEventListener('input', updateRoundPlanPreview);
   $('context').addEventListener('input', updateRoundPlanPreview);
   $('round-count').addEventListener('change', updateRoundPlanPreview);
