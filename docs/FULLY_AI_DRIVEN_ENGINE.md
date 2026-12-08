@@ -100,7 +100,7 @@ Set `ada-ai-api-base` in `index.html` to the HTTPS API origin. The Video Studio 
 
 ### Backend services
 
-The API and worker both require the same PostgreSQL, Redis, and environment configuration. Apply migrations before starting either service:
+The API and worker both require the same PostgreSQL, Redis, and environment configuration. AI Debate uses a dedicated BullMQ queue and worker pool, separate from Video Studio rendering; configure `DEBATE_WORKER_CONCURRENCY` independently. Apply migrations before starting either service:
 
 `npm run migrate`
 
