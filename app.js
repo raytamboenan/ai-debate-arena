@@ -669,6 +669,8 @@ ${transcript}`;
   function openMatch(id) {
     const match = data.matches.find((item) => item.id === id);
     if (!match) return;
+    activeMode = match.mode === 'ai' ? 'ai' : 'manual';
+    document.body.dataset.debateMode = activeMode;
     data.currentMatchId = id; persist();
     if (match.status === 'completed') setView('results');
     else if (match.status === 'judging') { activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed)); setView('judging'); }
