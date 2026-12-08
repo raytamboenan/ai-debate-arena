@@ -51,4 +51,5 @@ test('manual debate enforces at least five adaptive rounds', () => {
   assert.match(appSource, /const MAX_TURNS = MAX_ROUNDS \* 2;/);
   assert.match(appSource, /minimal 5 respons/);
   assert.match(indexSource, /Dynamic exchange · 5–10 rounds/);
+  assert.doesNotMatch(appSource, /'Batas \\$\\{MAX_ROUNDS\\}/);
 });
