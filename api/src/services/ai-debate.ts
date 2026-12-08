@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Queue } from 'bullmq';
+import type { AIDebateJobPayload } from '../queue.js';
 import { z } from 'zod';
 import { AppError } from '../errors.js';
 import { sha256Json } from '../hash.js';
 import type { CreateAIDebateInput } from '../schemas.js';
 import type { JudgeProfile } from '../providers/judge/types.js';
 import type { DebateGenerationProvider, DebateProviderResult } from '../providers/debate/types.js';
-import type { VideoQueueJobPayload } from '../queue.js';
 
 const MIN_ROUNDS = 5;
 const RUBRIC_KEYS = ['logic', 'evidence', 'rebuttal', 'depth', 'clarity'] as const;
@@ -269,7 +269,7 @@ export function buildAIDebateVerdict(input: {
 export class AIDebateService {
   constructor(
     private readonly pool: Pool,
-    private readonly queue: Queue<VideoQueueJobPayload> | null,
+    private readonly queue: Queue<AIDebateJobPayload> | null,
     private readonly profiles: DebateProfiles,
     private readonly judgeProfiles: JudgeProfile[],
     private readonly provider: DebateGenerationProvider,
