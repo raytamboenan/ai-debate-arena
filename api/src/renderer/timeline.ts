@@ -52,7 +52,7 @@ export function buildSceneTimeline(scenes: RendererScene[]): SceneTiming[] {
       transitionInFrames,
       transitionOutFrames: 0,
       transitionIn,
-      transitionOut: 'cut'
+      transitionOut: 'cut' as SceneTransition
     };
   }).map((timing, index, all) => {
     const next = all[index + 1];
