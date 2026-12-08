@@ -3,7 +3,7 @@
   "name": "ada-ai-debate-api",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-08",
-  "workers_dev": true,
+  "workers_dev": false,
   "routes": [
     {
       "pattern": "api.aidebate.filmnest.app",
