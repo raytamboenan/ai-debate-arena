@@ -1,6 +1,6 @@
 # Phase 8 · Final Video Quality Assurance
 
-**Status:** implementation integrated; automated CI and synthetic FFmpeg fixture validation pending. Real-provider visual and listening sign-off remains open.
+**Status:** implementation merged to main; automated CI and synthetic FFmpeg fixture validation passed in PR #16. Real-provider visual and listening sign-off remains open.
 
 ## Objective
 
