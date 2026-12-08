@@ -870,56 +870,53 @@ async function publishFinalVerdict(env, match, turns, reviews, judges) {
 async function processMatch(env, matchId) {
   const match = await env.DB.prepare("SELECT * FROM ai_debate_matches WHERE match_id = ?").bind(matchId).first();
   if (!match || ["completed", "cancelled"].includes(match.status)) return;
+
   await env.DB.prepare(
     "UPDATE ai_debate_matches SET status = 'running', started_at = COALESCE(started_at, ?), updated_at = ? WHERE match_id = ?"
   ).bind(nowIso(), nowIso(), matchId).run();
 
-  let turns = await loadTurns(env, matchId);
-  const language = match.language === "en" ? "English" : "Bahasa Indonesia";
+  const artifacts = await loadMatchArtifacts(env, matchId);
+  const turns = artifacts.turns;
+  const reviews = artifacts.reviews;
+  const judges = artifacts.judges;
 
-  await addTurn(env, match, 1, "opening", "A", turns,
-    "Deliver the opening statement: define the motion, establish your burden, present your strongest case, and explain the impact. Use a clear structure.");
-  await addTurn(env, match, 1, "opening", "B", turns,
-    "Deliver the opening statement: define your interpretation, establish your burden, directly identify the key clash, and present your strongest case.");
+  if (await ensureNotCancelled(env, matchId)) return;
+  await addTurnPair(env, match, 1, "opening", turns, {
+    A: "Deliver the opening statement: define the motion, establish your burden, present your strongest case, and explain the impact. Use a clear structure.",
+    B: "Deliver the opening statement: define your interpretation, establish your burden, directly identify the key clash, and present your strongest case."
+  }, "running");
 
-  let finalExchangeUsed = false;
   const maximum = Math.min(10, Math.max(MIN_ROUNDS, Number(match.max_rounds || DEFAULT_MAX_ROUNDS)));
+  let finalExchangeUsed = false;
   for (let round = 1; round <= maximum; round += 1) {
-    if (await ensureNotCancelled(env, matchId)) return;
-    await env.DB.prepare("UPDATE ai_debate_matches SET status = 'running', updated_at = ? WHERE match_id = ?").bind(nowIso(), matchId).run();
-    await addTurn(env, match, round, "argument_rebuttal", "A", turns,
-      "Develop a new substantive argument and rebut the strongest points already made by Team B. Explain why your side wins the central clash.");
-    await addTurn(env, match, round, "argument_rebuttal", "B", turns,
-      "Develop a new substantive argument and rebut the strongest points already made by Team A. Explain why your side wins the central clash.");
-    turns = await loadTurns(env, matchId);
-    await env.DB.prepare("UPDATE ai_debate_matches SET status = 'moderating', updated_at = ? WHERE match_id = ?").bind(nowIso(), matchId).run();
-    const review = await reviewRound(env, match, round, turns);
+    // Check cancellation every second round to stay below D1 Free per-invocation query limits.
+    if (round % 2 === 0 && await ensureNotCancelled(env, matchId)) return;
+    await addTurnPair(env, match, round, "argument_rebuttal", turns, {
+      A: "Develop a new substantive argument and rebut the strongest points already made by Team B. Explain why your side wins the central clash.",
+      B: "Develop a new substantive argument and rebut the strongest points already made by Team A. Explain why your side wins the central clash."
+    }, "running");
+    const review = await reviewRound(env, match, round, turns, reviews);
 
     if (round >= MIN_ROUNDS && review.effective_decision === "FINAL_EXCHANGE" && !finalExchangeUsed) {
       finalExchangeUsed = true;
-      await env.DB.prepare("UPDATE ai_debate_matches SET status = 'final_exchange', updated_at = ? WHERE match_id = ?").bind(nowIso(), matchId).run();
-      await addTurn(env, match, round + 1, "final_exchange", "A", turns,
-        "Make one concise final exchange: answer the most important unresolved point and crystallize the comparative impact.");
-      await addTurn(env, match, round + 1, "final_exchange", "B", turns,
-        "Make one concise final exchange: answer the most important unresolved point and crystallize the comparative impact.");
+      await addTurnPair(env, match, round + 1, "final_exchange", turns, {
+        A: "Make one concise final exchange: answer the most important unresolved point and crystallize the comparative impact.",
+        B: "Make one concise final exchange: answer the most important unresolved point and crystallize the comparative impact."
+      }, "final_exchange");
       break;
     }
     if (round >= MIN_ROUNDS && review.effective_decision === "CLOSE") break;
   }
 
   if (await ensureNotCancelled(env, matchId)) return;
-  turns = await loadTurns(env, matchId);
-  await env.DB.prepare("UPDATE ai_debate_matches SET status = 'closing', updated_at = ? WHERE match_id = ?").bind(nowIso(), matchId).run();
-  await addTurn(env, match, 11, "closing", "A", turns,
-    "Deliver your final closing statement. Weigh the central clashes, explain why your side met its burden, and avoid introducing entirely new arguments.");
-  await addTurn(env, match, 11, "closing", "B", turns,
-    "Deliver your final closing statement. Weigh the central clashes, explain why your side met its burden, and avoid introducing entirely new arguments.");
+  await addTurnPair(env, match, 11, "closing", turns, {
+    A: "Deliver your final closing statement. Weigh the central clashes, explain why your side met its burden, and avoid introducing entirely new arguments.",
+    B: "Deliver your final closing statement. Weigh the central clashes, explain why your side met its burden, and avoid introducing entirely new arguments."
+  }, "closing");
 
   if (await ensureNotCancelled(env, matchId)) return;
-  turns = await loadTurns(env, matchId);
-  await env.DB.prepare("UPDATE ai_debate_matches SET status = 'judging', updated_at = ? WHERE match_id = ?").bind(nowIso(), matchId).run();
-  await runFinalJudges(env, match, turns);
-  await publishFinalVerdict(env, match, turns);
+  await runFinalJudges(env, match, turns, judges);
+  await publishFinalVerdict(env, match, turns, reviews, judges);
 }
 
 async function handleFetch(request, env) {
