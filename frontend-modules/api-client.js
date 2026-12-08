@@ -11,6 +11,13 @@
     return Boolean(window.ADA_AUTH && typeof window.ADA_AUTH.getAccessToken === 'function');
   }
 
+  function hasActiveSession() {
+    return hasTokenProvider() && (
+      typeof window.ADA_AUTH.isAuthenticated !== 'function' ||
+      window.ADA_AUTH.isAuthenticated()
+    );
+  }
+
   async function request(path, options, baseOverride) {
     const baseUrl = baseOverride || apiBase;
     if (!baseUrl) {
@@ -45,9 +52,9 @@
 
   window.ADAVideoStudioAPI = Object.freeze({
     isConfigured: function () { return Boolean(apiBase); },
-    isReady: function () { return Boolean(apiBase) && hasTokenProvider(); },
+    isReady: function () { return Boolean(apiBase) && hasActiveSession(); },
     isAIConfigured: function () { return Boolean(aiApiBase); },
-    isAIReady: function () { return Boolean(aiApiBase) && hasTokenProvider(); },
+    isAIReady: function () { return Boolean(aiApiBase) && hasActiveSession(); },
     createProject: function (payload, idempotencyKey) {
       return request('/api/v1/video-projects', {
         method: 'POST',
