@@ -57,6 +57,22 @@ function localeMatches(languages: string[], locale: string): boolean {
   });
 }
 
+export function estimateAvatarCostUsd(input: {
+  estimatedDurationSeconds: number;
+  maxClipDurationSeconds: number;
+  costPerMinuteUsd: number;
+  cachedAudioDurationMs?: number | null;
+}): number {
+  const sourceDurationSeconds = input.cachedAudioDurationMs && input.cachedAudioDurationMs > 0
+    ? Math.ceil(input.cachedAudioDurationMs / 1000)
+    : input.estimatedDurationSeconds;
+  const bufferedDurationSeconds = Math.min(
+    input.maxClipDurationSeconds,
+    Math.max(1, Math.ceil(sourceDurationSeconds * 1.2))
+  );
+  return bufferedDurationSeconds / 60 * input.costPerMinuteUsd;
+}
+
 function moderatorText(snapshot: MatchSnapshotInput, script: 'opening' | 'transition' | 'closing'): string {
   const teamA = snapshot.teamA as Record<string, unknown>;
   const teamB = snapshot.teamB as Record<string, unknown>;
@@ -257,7 +273,13 @@ export class MediaGenerationService {
     }
     const estimatedTtsCostUsd = cached.audio ? 0 : text.length / 1000 * this.ttsConfig.costPer1000CharsUsd;
     const estimatedAvatarCostUsd = avatar && !cached.avatar && this.avatarConfig
-      ? avatar.maxClipDurationSeconds / 60 * this.avatarConfig.costPerMinuteUsd : 0;
+      ? estimateAvatarCostUsd({
+          estimatedDurationSeconds: durationEstimateSeconds,
+          maxClipDurationSeconds: avatar.maxClipDurationSeconds,
+          costPerMinuteUsd: this.avatarConfig.costPerMinuteUsd,
+          cachedAudioDurationMs: cached.audio ? Number(cached.audio.metadata.durationMs || 0) : null
+        })
+      : 0;
     const estimatedCostUsd = estimatedTtsCostUsd + estimatedAvatarCostUsd;
     this.requireSpendConfiguration(estimatedCostUsd);
     return {
