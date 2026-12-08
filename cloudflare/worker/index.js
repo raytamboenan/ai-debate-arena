@@ -513,7 +513,7 @@ async function runModel(env, systemPrompt, userPrompt, maxTokens, jsonMode = fal
     temperature: 0.55
   };
   if (jsonMode) options.response_format = { type: "json_object" };
-  const result = await env.AI.run(model, options);
+  const result = await env.AI.run(model, options, { rejectIfBusy: true });
   const text = typeof result === "string"
     ? result
     : (result && typeof result.response === "string"
@@ -1017,7 +1017,7 @@ async function handleQueue(batch, env) {
     } catch (error) {
       const messageText = String(error && error.message ? error.message : error);
       const quotaFailure = /3036|daily free allocation|neurons|quota/i.test(messageText);
-      const providerBusy = /429|too many requests|capacity/i.test(messageText);
+      const providerBusy = /3040|429|too many requests|capacity/i.test(messageText);
       const paidModelRestriction = /5035|workers paid|paid plan required|upgrade to paid/i.test(messageText);
       const attempts = Number(message.attempts || 1);
       if (quotaFailure || providerBusy || paidModelRestriction || attempts >= 3) {
