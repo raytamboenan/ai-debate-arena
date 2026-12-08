@@ -803,7 +803,7 @@ async function handleFetch(request, env) {
   if (request.method === "OPTIONS") {
     if (origin !== env.FRONTEND_ORIGIN) return new Response(null, { status: 403 });
     const headers = baseHeaders(request, env);
-    headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     headers.set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key");
     headers.set("Access-Control-Max-Age", "86400");
     return new Response(null, { status: 204, headers });
