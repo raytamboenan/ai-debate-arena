@@ -11,10 +11,10 @@
     var status = document.getElementById('auth-session-status');
     if (button) {
       button.disabled = !apiBase;
-      button.textContent = ready ? 'Keluar' : 'Sesi Tamu';
+      button.textContent = ready ? 'Keluar' : 'Aktifkan Sesi Tamu';
     }
     if (status) {
-      status.innerHTML = ready ? '<i></i> GUEST SESSION AKTIF' : '<i></i> MENYIAPKAN SESI';
+      status.innerHTML = ready ? '<i></i> GUEST SESSION AKTIF' : '<i></i> SESI TAMU BELUM AKTIF';
       status.classList.toggle('auth-session-active', ready);
     }
   }
@@ -93,17 +93,6 @@
     initialize: initialize
   });
 
+  // Lazy session creation keeps Manual mode completely independent of the API.
   updateUI();
-  void initialize().catch(function (error) {
-    var status = document.getElementById('auth-session-status');
-    if (status) {
-      status.innerHTML = '<i></i> BACKEND BELUM TERHUBUNG';
-      status.classList.remove('auth-session-active');
-    }
-    var toast = document.getElementById('toast');
-    if (toast) {
-      toast.textContent = error && error.message ? error.message : 'Backend AI belum dapat dihubungi.';
-      toast.classList.add('show');
-    }
-  });
 })(window, document);
