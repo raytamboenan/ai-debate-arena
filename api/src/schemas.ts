@@ -173,6 +173,23 @@ export const jobIdParamsSchema = z.object({
   jobId: z.string().uuid()
 });
 
+export const createAIDebateSchema = z.object({
+  topic: z.string().trim().min(8).max(500),
+  context: z.string().trim().max(3000).default(''),
+  language: z.enum(['id', 'en']).default('id'),
+  teamASide: z.enum(['PRO', 'CONTRA']).default('PRO')
+}).strict();
+
+export const aiDebateIdParamsSchema = z.object({
+  matchId: z.string().uuid()
+});
+
+export const aiDebateListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20)
+});
+
+export type CreateAIDebateInput = z.infer<typeof createAIDebateSchema>;
+
 export type MatchSnapshotInput = z.infer<typeof matchSnapshotSchema>;
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
 export type PatchProjectInput = z.infer<typeof patchProjectSchema>;

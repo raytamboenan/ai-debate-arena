@@ -1,10 +1,12 @@
 import { config } from './config.js';
 import { pool } from './db.js';
-import { redis, videoQueue } from './queue.js';
+import { aiDebateQueue, redis, videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
+import { AIDebateService } from './services/ai-debate.js';
 import { OpenAICompatibleJudgeProvider } from './providers/judge/openai-compatible.js';
+import { OpenAICompatibleDebateProvider } from './providers/debate/openai-compatible.js';
 import { HttpJsonTTSProvider, HttpJsonAvatarProvider } from './providers/media/http-json.js';
 import { MediaGenerationService } from './services/media-generation.js';
 import { VideoRenderService } from './services/rendering.js';
@@ -20,6 +22,19 @@ async function main() {
     new OpenAICompatibleJudgeProvider(config.judgeTimeoutMs),
     { maxBatchCostUsd: config.judgeMaxBatchCostUsd, dailyBudgetUsd: config.judgeDailyBudgetUsd }
   );
+  const aiDebateService = new AIDebateService(
+    pool,
+    aiDebateQueue,
+    config.debateProfiles,
+    config.judgeProfiles,
+    new OpenAICompatibleDebateProvider(config.debateTimeoutMs),
+    {
+      maxMatchCostUsd: config.debateMaxMatchCostUsd,
+      dailyBudgetUsd: config.debateDailyBudgetUsd,
+      maxRounds: config.debateMaxRounds
+    }
+  );
+
   const mediaService = new MediaGenerationService(
     pool, videoQueue, storage, config.mediaTts, config.mediaAvatar,
     config.mediaVoiceProfiles, config.mediaAvatarProfiles,
@@ -28,10 +43,11 @@ async function main() {
     config.mediaAvatar ? new HttpJsonAvatarProvider(config.mediaAvatar, config.mediaTimeoutMs) : null
   );
   const renderService = new VideoRenderService(pool, videoQueue, storage);
-  const app = await buildApp({ config, service, evaluationService, mediaService, renderService });
+  const app = await buildApp({ config, service, evaluationService, aiDebateService, mediaService, renderService });
 
   app.addHook('onClose', async () => {
     await videoQueue.close();
+    await aiDebateQueue.close();
     await redis.quit();
     await storage.close();
     await pool.end();

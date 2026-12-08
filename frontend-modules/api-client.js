@@ -3,35 +3,54 @@
 
   const config = window.ADA_CONFIG || {};
   const meta = document && document.querySelector ? document.querySelector('meta[name="ada-video-api-base"]') : null;
+  const aiMeta = document && document.querySelector ? document.querySelector('meta[name="ada-ai-api-base"]') : null;
   const apiBase = String(config.videoApiBase || (meta && meta.content) || '').replace(/\/$/, '');
+  const aiApiBase = String(config.aiApiBase || (aiMeta && aiMeta.content) || apiBase).replace(/\/$/, '');
 
-  function hasTokenProvider() {
-    return Boolean(window.ADA_AUTH && typeof window.ADA_AUTH.getAccessToken === 'function');
+  function authProvider(baseOverride) {
+    if (baseOverride && baseOverride === aiApiBase && window.ADA_AI_AUTH) return window.ADA_AI_AUTH;
+    return window.ADA_AUTH;
   }
 
-  async function request(path, options) {
-    if (!apiBase) {
-      throw new Error('Backend Video Studio belum dikonfigurasi.');
+  function hasTokenProvider(auth) {
+    return Boolean(auth && typeof auth.getAccessToken === 'function');
+  }
+
+  function hasActiveSession(auth) {
+    return hasTokenProvider(auth) && (
+      typeof auth.isAuthenticated !== 'function' ||
+      auth.isAuthenticated()
+    );
+  }
+
+  async function request(path, options, baseOverride) {
+    const baseUrl = baseOverride || apiBase;
+    const auth = authProvider(baseOverride);
+    const aiRequest = Boolean(baseOverride && baseOverride === aiApiBase);
+    if (!baseUrl) {
+      throw new Error(baseOverride === undefined ? 'Backend Video Studio belum dikonfigurasi.' : 'Backend AI Debate belum dikonfigurasi.');
     }
-    if (!hasTokenProvider()) {
-      throw new Error('Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
+    if (!hasTokenProvider(auth)) {
+      throw new Error(aiRequest
+        ? 'Sesi tamu AI Debate belum tersedia. Aktifkan sesi pada panel Fully AI-Driven.'
+        : 'Identity provider belum terhubung. Access token tidak boleh disimpan di localStorage.');
     }
 
-    const token = await window.ADA_AUTH.getAccessToken();
-    if (!token || typeof token !== 'string') {
+    const token = await auth.getAccessToken();
+    const cookieAuth = Boolean(auth && auth.usesCookies);
+    if (!cookieAuth && (!token || typeof token !== 'string')) {
       throw new Error('Sesi login tidak tersedia. Silakan login kembali.');
     }
 
     const settings = options || {};
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, {
-      Authorization: 'Bearer ' + token
-    });
-    const response = await fetch(apiBase + path, Object.assign({
+    const authHeaders = token && typeof token === 'string' ? { Authorization: 'Bearer ' + token } : {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, authHeaders);
+    const response = await fetch(baseUrl + path, Object.assign({
       method: 'GET',
-      credentials: 'omit',
+      credentials: cookieAuth ? 'include' : 'omit',
       cache: 'no-store',
       headers: headers
-    }, settings, { headers: headers }));
+    }, settings, { headers: headers, credentials: cookieAuth ? 'include' : 'omit' }));
     const payload = await response.json().catch(function () { return {}; });
     if (!response.ok) {
       const detail = payload && payload.error && payload.error.message;
@@ -42,7 +61,9 @@
 
   window.ADAVideoStudioAPI = Object.freeze({
     isConfigured: function () { return Boolean(apiBase); },
-    isReady: function () { return Boolean(apiBase) && hasTokenProvider(); },
+    isReady: function () { return Boolean(apiBase) && hasActiveSession(authProvider(undefined)); },
+    isAIConfigured: function () { return Boolean(aiApiBase); },
+    isAIReady: function () { return Boolean(aiApiBase) && hasActiveSession(authProvider(aiApiBase)); },
     createProject: function (payload, idempotencyKey) {
       return request('/api/v1/video-projects', {
         method: 'POST',
@@ -138,6 +159,28 @@
         method: 'PUT',
         body: JSON.stringify({ scores: scores, rationale: rationale })
       });
+    },
+    getAIDebateConfiguration: function () {
+      return request('/api/v1/ai-debate-providers/status', null, aiApiBase);
+    },
+    startAIDebate: function (payload, idempotencyKey) {
+      return request('/api/v1/ai-debates', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(payload)
+      }, aiApiBase);
+    },
+    getAIDebates: function (limit) {
+      return request('/api/v1/ai-debates?limit=' + encodeURIComponent(limit || 20), null, aiApiBase);
+    },
+    getAIDebate: function (matchId) {
+      return request('/api/v1/ai-debates/' + encodeURIComponent(matchId), null, aiApiBase);
+    },
+    cancelAIDebate: function (matchId) {
+      return request('/api/v1/ai-debates/' + encodeURIComponent(matchId) + '/cancel', { method: 'POST' }, aiApiBase);
+    },
+    retryAIDebate: function (matchId) {
+      return request('/api/v1/ai-debates/' + encodeURIComponent(matchId) + '/retry', { method: 'POST' }, aiApiBase);
     },
     getMediaConfiguration: function () {
       return request('/api/v1/media-providers/status');

@@ -33,10 +33,10 @@ test('manual debate does not render the API-backed response judge controls', () 
 
 test('Fully AI-Driven setup declares its minimum-round rule and blocks launch until ready', () => {
   assert.match(indexSource, /Minimal 5 babak/);
-  assert.match(indexSource, /Jumlah babak berikutnya menyesuaikan kompleksitas/);
+  assert.match(indexSource, /Jumlah babak diputuskan moderator AI/);
   assert.match(indexSource, /id="ai-start-button"[^>]*disabled/);
-  assert.match(indexSource, /Orkestrasi debater AI, moderator otomatis/);
-  assert.match(indexSource, /Kunci API akan disimpan di server, bukan di browser/);
+  assert.match(indexSource, /lima juri independen/);
+  assert.match(indexSource, /Kunci API tidak pernah dikirim ke browser/);
 });
 
 test('users can return to the mode selector without deleting saved matches', () => {

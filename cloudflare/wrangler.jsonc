@@ -1,0 +1,60 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ada-ai-debate-api",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "api.aidebate.filmnest.app",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "FRONTEND_ORIGIN": "https://aidebate.filmnest.app",
+    "AI_ENABLED": "true",
+    "AI_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "AI_DAILY_MATCH_LIMIT": "2",
+    "MAX_ROUNDS": "10",
+    "SESSION_TTL_SECONDS": "43200"
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ada-debate-arena",
+      "database_id": "a1a3e56d-8ba5-47c4-8d21-4e5fbe99249e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ASSETS",
+      "bucket_name": "ada-debate-arena-assets"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "DEBATE_QUEUE",
+        "queue": "ada-debate-jobs"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "ada-debate-jobs",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 2,
+        "dead_letter_queue": "ada-debate-jobs-dlq",
+        "max_concurrency": 1,
+        "retry_delay": 30
+      }
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
+}

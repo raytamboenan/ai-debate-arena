@@ -6,14 +6,21 @@
   <meta name="theme-color" content="#f5f7fc">
   <meta name="ada-video-studio" content="enabled">
   <meta name="ada-video-api-base" content="">
-  <meta name="ada-ai-api-base" content="">
+  <meta name="ada-ai-api-base" content="https://api.aidebate.filmnest.app">
+  <meta name="ada-auth-issuer" content="">
+  <meta name="ada-auth-client-id" content="">
+  <meta name="ada-auth-audience" content="">
+  <meta name="ada-auth-authorization-endpoint" content="">
+  <meta name="ada-auth-token-endpoint" content="">
+  <meta name="ada-auth-redirect-uri" content="">
+  <meta name="ada-auth-scope" content="openid profile email">
   <meta name="description" content="AI Debate Arena: ruang debat multi-model dengan moderator netral dan lima juri independen.">
   <title>AI Debate Arena · The Argument Lab</title>
   <link rel="icon" type="image/svg+xml" href="./logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=3.1.0">
+  <link rel="stylesheet" href="./styles.css?v=3.2.0">
   <link rel="stylesheet" href="./frontend-modules/video-studio.css?v=1.1.0">
 </head>
 <body>
@@ -32,7 +39,8 @@
         <button class="nav-link nav-mode-switch" id="nav-mode-select" type="button"><span class="nav-icon">⇄</span> Pilih mode</button>
       </nav>
       <div class="topbar-right hidden" id="topbar-right">
-        <span class="local-indicator"><i></i> LOCAL SESSION</span>
+        <span class="local-indicator" id="auth-session-status"><i></i> LOGIN DIPERLUKAN</span>
+        <button class="button button-ghost auth-login-button" id="auth-login-button" type="button" disabled>Login</button>
         <button class="icon-button" id="backup-button" type="button" title="Ekspor cadangan" aria-label="Ekspor cadangan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
     </header>
@@ -168,36 +176,55 @@
 
       <section id="ai-setup-view" class="view-section hidden" aria-labelledby="ai-setup-title">
         <div class="section-heading">
-          <div class="section-heading-copy"><div class="eyebrow">02 <span class="eyebrow-divider">/</span> FULLY AI-DRIVEN</div><h2 id="ai-setup-title">Rancang debat otomatis<span class="heading-period">.</span></h2><p>Atur mosi dan batas pertandingan. AI akan menangani debater, moderator, serta panel juri setelah engine siap.</p></div>
-          <span class="status-pill status-ai-pending"><span></span> ENGINE BELUM TERHUBUNG</span>
+          <div class="section-heading-copy"><div class="eyebrow">02 <span class="eyebrow-divider">/</span> FULLY AI-DRIVEN</div><h2 id="ai-setup-title">Rancang debat otomatis<span class="heading-period">.</span></h2><p>Atur mosi dan posisi. Dua debater, moderator, dan lima juri akan menjalankan pertandingan secara otomatis.</p></div>
+          <span class="status-pill status-ai-pending" id="ai-engine-status"><span></span> MEMERIKSA ENGINE</span>
         </div>
         <div class="ai-setup-grid">
           <div class="panel ai-setup-main">
-            <div class="panel-heading"><div class="step-icon">01</div><div><h3>Topik dan format debat</h3><p>Jumlah babak akan ditentukan berdasarkan kompleksitas topik.</p></div><span class="panel-index">AI MATCH / SETUP</span></div>
+            <div class="panel-heading"><div class="step-icon">01</div><div><h3>Topik dan format debat</h3><p>Jumlah babak diputuskan moderator AI berdasarkan kualitas pertukaran argumen.</p></div><span class="panel-index">AI MATCH / SETUP</span></div>
             <label class="field-label" for="ai-topic">TOPIK / MOSI DEBAT</label>
-            <input id="ai-topic" class="text-input" maxlength="180" placeholder="Tuliskan mosi yang akan diperdebatkan">
+            <input id="ai-topic" class="text-input" maxlength="500" placeholder="Contoh: Pemerintah harus mengatur penggunaan AI generatif">
             <label class="field-label field-label-spaced" for="ai-context">KONTEKS DAN BATASAN <span class="optional">OPSIONAL</span></label>
-            <textarea id="ai-context" class="text-area" rows="4" maxlength="1200" placeholder="Konteks negara, periode waktu, definisi istilah, atau batasan pembahasan..."></textarea>
+            <textarea id="ai-context" class="text-area" rows="4" maxlength="3000" placeholder="Konteks negara, periode waktu, definisi istilah, atau batasan pembahasan..."></textarea>
+            <div class="ai-options-grid">
+              <div><label class="field-label" for="ai-language">BAHASA DEBAT</label><select id="ai-language" class="select-input"><option value="id" selected>Bahasa Indonesia</option><option value="en">English</option></select></div>
+              <div><label class="field-label" for="ai-team-a-side">POSISI TEAM A</label><select id="ai-team-a-side" class="select-input"><option value="PRO" selected>PRO / Mendukung</option><option value="CONTRA">CONTRA / Menolak</option></select></div>
+            </div>
             <div class="ai-round-rule">
-              <div><strong>Minimal 5 babak</strong><small>Jumlah babak berikutnya menyesuaikan kompleksitas dan perkembangan argumen, dengan batas teknis awal 10 babak.</small></div>
+              <div><strong>Minimal 5 babak · Maksimal 10</strong><small>Moderator dapat menutup setelah lima babak seimbang atau meminta pertukaran tambahan jika masih diperlukan.</small></div>
               <span>05<span>+</span></span>
             </div>
+            <div class="ai-estimate-row"><span>Estimasi maksimum per pertandingan</span><strong id="ai-cost-estimate">Belum tersedia</strong></div>
             <button id="ai-start-button" class="button button-primary button-full" type="button" disabled>Engine AI belum siap</button>
-            <p class="ai-setup-disclaimer">Tombol mulai akan aktif setelah layanan debater, moderator, dan juri AI terhubung, diuji, serta memiliki batas biaya yang aman. Tidak ada respons atau skor simulasi yang akan ditampilkan.</p>
+            <p class="ai-setup-disclaimer" id="ai-setup-disclaimer">Pertandingan hanya dapat dimulai setelah tiga profil AI, lima juri independen, backend, login, dan batas biaya aktif. Kunci API tidak pernah dikirim ke browser.</p>
           </div>
           <aside class="panel ai-readiness-panel">
             <div class="eyebrow">BACKEND READINESS <span class="eyebrow-divider">/</span> LIVE STATUS</div>
             <h3>Komponen Fully AI-Driven</h3>
-            <div class="ai-readiness-row"><span><b>01</b> Debater AI Team A</span><strong>Belum tersedia</strong></div>
-            <div class="ai-readiness-row"><span><b>02</b> Debater AI Team B</span><strong>Belum tersedia</strong></div>
-            <div class="ai-readiness-row"><span><b>03</b> Moderator AI</span><strong>Belum tersedia</strong></div>
-            <div class="ai-readiness-row"><span><b>04</b> Lima juri AI</span><strong>Fondasi parsial</strong></div>
-            <div class="notice notice-blue ai-readiness-note"><span class="notice-icon">ⓘ</span><div><strong>Status integrasi</strong><p>Backend saat ini memiliki fondasi evaluasi lima juri untuk setiap respons. Orkestrasi debater AI, moderator otomatis, dan penilaian akhir lima juri untuk seluruh pertandingan masih perlu dibangun. Kunci API akan disimpan di server, bukan di browser.</p></div></div>
+            <div class="ai-readiness-row"><span><b>01</b> Debater AI Team A</span><strong id="ai-team-a-status">Memeriksa</strong></div>
+            <div class="ai-readiness-row"><span><b>02</b> Debater AI Team B</span><strong id="ai-team-b-status">Memeriksa</strong></div>
+            <div class="ai-readiness-row"><span><b>03</b> Moderator AI</span><strong id="ai-moderator-status">Memeriksa</strong></div>
+            <div class="ai-readiness-row"><span><b>04</b> Lima juri AI</span><strong id="ai-judges-status">Memeriksa</strong></div>
+            <div class="ai-session-controls">
+              <span class="local-indicator" id="ai-session-status"><i></i> SESI TAMU BELUM AKTIF</span>
+              <button class="button button-primary" id="ai-session-button" type="button">Aktifkan Sesi Tamu</button>
+            </div>
+            <div class="notice notice-blue ai-readiness-note"><span class="notice-icon">ⓘ</span><div><strong id="ai-readiness-title">Pemeriksaan kesiapan</strong><p id="ai-readiness-message">Status provider dan batas penggunaan akan dibaca langsung dari backend.</p></div></div>
             <button class="button button-ghost button-full" id="ai-back-to-mode" type="button">← Kembali pilih mode</button>
           </aside>
         </div>
+        <section class="panel ai-history-panel">
+          <div class="panel-heading"><div><h3>Riwayat Fully AI-Driven</h3><p>Pertandingan tersimpan di backend dan dapat dibuka kembali.</p></div><button class="button button-ghost" id="ai-refresh-history" type="button">Refresh</button></div>
+          <div id="ai-match-history" class="ai-match-history"><p class="small-muted">Riwayat akan dimuat setelah login dan backend terhubung.</p></div>
+        </section>
       </section>
 
+      <section id="ai-debate-view" class="view-section hidden" aria-labelledby="ai-debate-title">
+        <div id="ai-debate-content" class="ai-debate-content">
+          <div class="panel ai-match-loading"><span class="spinner"></span><p>Memuat pertandingan AI...</p></div>
+        </div>
+        <div class="match-actions ai-match-navigation"><button class="button button-ghost" id="ai-match-back" type="button">← Kembali ke Fully AI-Driven</button><button class="button button-ghost" id="ai-match-mode-select" type="button">Pilih mode lain</button></div>
+      </section>
       <section id="debate-view" class="view-section hidden"></section>
       <section id="judging-view" class="view-section hidden"></section>
       <section id="results-view" class="view-section hidden"></section>
@@ -210,10 +237,13 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="modal-root"></div>
   <script src="./frontend-modules/video-studio-schema.js?v=1.0.0"></script>
-  <script src="./frontend-modules/api-client.js?v=1.2.0"></script>
+  <script src="./frontend-modules/oidc-auth.js?v=1.5.0"></script>
+  <script src="./frontend-modules/cloudflare-guest-auth.js?v=1.0.0"></script>
+  <script src="./frontend-modules/api-client.js?v=1.4.0"></script>
+  <script src="./frontend-modules/ai-debate-ui.js?v=1.8.0"></script>
   <script src="./frontend-modules/judge-evaluations.js?v=1.0.0"></script>
   <script src="./frontend-modules/avatar-library.js?v=1.1.0"></script>
   <script src="./frontend-modules/video-studio.js?v=1.1.0"></script>
-  <script src="./app.js?v=3.2.0"></script>
+  <script src="./app.js?v=3.4.0"></script>
 </body>
 </html>

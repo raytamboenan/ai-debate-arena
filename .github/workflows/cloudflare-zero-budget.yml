@@ -1,0 +1,108 @@
+name: Cloudflare Zero-Budget Backend
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "frontend-modules/**"
+      - "index.html"
+      - "CNAME"
+      - ".github/workflows/cloudflare-zero-budget.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "frontend-modules/**"
+      - "index.html"
+      - "CNAME"
+      - ".github/workflows/cloudflare-zero-budget.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test Cloudflare Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        run: npm install --no-audit --no-fund
+      - name: Worker unit tests
+        run: npm test
+      - name: JavaScript syntax checks
+        run: |
+          node --check worker/index.js
+          node --check worker/index.test.js
+          node --check scripts/prepare-wrangler-config.mjs
+      - name: Prepare CI Wrangler config
+        run: |
+          WRANGLER_OUTPUT=wrangler.ci.jsonc node scripts/prepare-wrangler-config.mjs
+      - name: Apply D1 migrations locally
+        run: npx wrangler d1 migrations apply ada-debate-arena --local --config wrangler.ci.jsonc
+      - name: Wrangler dry run
+        run: npx wrangler deploy --dry-run --config wrangler.ci.jsonc
+
+  deploy:
+    name: Deploy Cloudflare Worker
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check deployment credentials
+        id: credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SESSION_SIGNING_SECRET: ${{ secrets.SESSION_SIGNING_SECRET }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$SESSION_SIGNING_SECRET" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Cloudflare deployment skipped: repository secrets are not configured yet."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Setup Node.js
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        if: steps.credentials.outputs.configured == 'true'
+        run: npm install --no-audit --no-fund
+      - name: Prepare deployment config
+        if: steps.credentials.outputs.configured == 'true'
+        run: node scripts/prepare-wrangler-config.mjs
+      - name: Apply D1 migrations
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler d1 migrations apply ada-debate-arena --remote --config wrangler.deploy.jsonc
+      - name: Configure session signing secret
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SESSION_SIGNING_SECRET: ${{ secrets.SESSION_SIGNING_SECRET }}
+        run: printf '%s' "$SESSION_SIGNING_SECRET" | npx wrangler secret put SESSION_SIGNING_SECRET --config wrangler.deploy.jsonc
+      - name: Deploy Worker API
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config wrangler.deploy.jsonc
