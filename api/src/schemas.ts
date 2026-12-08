@@ -55,8 +55,17 @@ export const patchProjectSchema = z.object({
   message: 'At least one project field must be provided'
 });
 
+export const listenerReactionExpressionSchema = z.enum(['attentive', 'thinking', 'skeptical', 'confident']);
+
+export const listenerReactionMetadataSchema = z.object({
+  team: z.enum(['A', 'B']),
+  avatarId: z.string().trim().min(1).max(100),
+  expression: listenerReactionExpressionSchema,
+  rightsConfirmed: z.literal(true)
+}).strict();
+
 export const uploadUrlSchema = z.object({
-  kind: z.enum(['avatar_video', 'voice_audio', 'caption_file', 'thumbnail', 'render_output', 'other']),
+  kind: z.enum(['avatar_video', 'voice_audio', 'listener_reaction', 'caption_file', 'thumbnail', 'render_output', 'other']),
   filename: z.string().trim().min(1).max(240),
   contentType: z.enum([
     'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4',
@@ -64,8 +73,20 @@ export const uploadUrlSchema = z.object({
     'text/vtt', 'application/x-subrip', 'application/json'
   ]),
   sizeBytes: z.number().int().positive(),
-  sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional()
-}).strict();
+  sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+  metadata: listenerReactionMetadataSchema.optional()
+}).strict().superRefine((value, context) => {
+  if (value.kind === 'listener_reaction') {
+    if (value.contentType !== 'video/mp4') {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['contentType'], message: 'Listener reaction assets must be MP4 video.' });
+    }
+    if (!value.metadata) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Listener reaction metadata and rights confirmation are required.' });
+    }
+  } else if (value.metadata) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Reaction metadata is only valid for listener reaction assets.' });
+  }
+});
 
 export const matchTurnParamsSchema = z.object({
   matchId: z.string().trim().min(1).max(160),
