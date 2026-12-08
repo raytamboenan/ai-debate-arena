@@ -326,7 +326,7 @@ export class AIDebateService {
     const b = this.profiles.teamB?.estimatedCostUsd || 0;
     const moderator = this.profiles.moderator?.estimatedCostUsd || 0;
     const judges = this.judgeProfiles.reduce((sum, profile) => sum + profile.estimatedCostUsd, 0);
-    return Number((this.limits.maxRounds * (a + b + moderator) + a + b + judges).toFixed(6));
+    return Number((this.limits.maxRounds * (a + b + moderator) + 2 * (a + b) + judges).toFixed(6));
   }
 
   async createMatch(ownerId: string, input: CreateAIDebateInput, idempotencyKey: string) {
