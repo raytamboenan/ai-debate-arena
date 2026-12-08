@@ -115,7 +115,7 @@ export class VideoRenderService {
 
   private async loadAssets(ownerId: string, projectId: string): Promise<AssetRow[]> {
     const result = await this.pool.query<AssetRow>(
-      "SELECT asset_id,kind,object_key,content_type,metadata,sha256 FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video','listener_reaction') ORDER BY created_at ASC",
+      "SELECT asset_id,kind,object_key,content_type,metadata,sha256 FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video','listener_reaction') ORDER BY created_at DESC",
       [projectId, ownerId]
     );
     return result.rows;
