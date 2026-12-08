@@ -282,7 +282,7 @@ This is the target structure, not a claim that these directories already exist. 
 **Remaining work**
 1. Validate real MP3 and WAV playback in rendered preview and final MP4.
 2. Measure loudness, clipping, voice intelligibility, and mix consistency across short/long debates.
-3. Add automated output metadata inspection and segment-level resumable rendering.
+3. Automated output metadata inspection is implemented in Phase 8; segment-level resumable rendering is implemented in Phase 9.
 4. Complete provider, licensing, consent, and production-infrastructure qualification.
 
 **Acceptance**
@@ -314,7 +314,7 @@ This is the target structure, not a claim that these directories already exist. 
 **Remaining work**
 1. Review real Indonesian and English provider renders for avatar, camera, lip-sync, voice, music, subtitles, and judge overlays.
 2. Complete mobile/desktop playback and human visual/listening sign-off.
-3. Keep production pilot blocked until provider, rights/consent, resumability, and infrastructure gates are closed.
+3. Keep production pilot blocked until provider, rights/consent, real-media QA, and infrastructure gates are closed.
 
 **Acceptance**
 - A malformed, truncated, silent, clipped, out-of-profile, or out-of-sync master is rejected.
