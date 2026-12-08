@@ -22,8 +22,8 @@ Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual
 - Pernyataan pembuka membangun kasus awal; setiap giliran berikutnya wajib menanggapi setidaknya satu argumen spesifik dari tim lawan.
 - Atur nama peserta, model/versi yang digunakan, serta posisi PRO/CONTRA.
 - Prompt moderator untuk memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.
-- Kesempatan debat dijaga seimbang: minimal 3 respons utama per tim dan jumlah respons yang sama sebelum CLOSE atau FINAL_EXCHANGE.
-- Maksimal 5 respons utama per tim. Final exchange memberi satu respons terakhir kepada masing-masing tim.
+- Kesempatan debat dijaga seimbang: minimal 5 babak (5 respons utama per tim) dan jumlah respons yang sama sebelum CLOSE atau FINAL_EXCHANGE.
+- Maksimal 10 babak (10 respons utama per tim). Final exchange memberi satu respons terakhir kepada masing-masing tim.
 - CLOSE dapat dipilih setelah moderator menilai debat cukup dan kesempatan kedua tim seimbang. Pengguna mengonfirmasi keputusan moderator di aplikasi.
 - Lima juri manual dengan prompt penilaian independen dan Unanswered Argument Rule.
 - Rubrik 5 kriteria: logika & konsistensi, bukti & akurasi, responsiveness & sanggahan, strategi & pengembangan, dampak & persuasi (0–20 masing-masing).
@@ -36,11 +36,11 @@ Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual
 1. Tim pembicara pertama menyampaikan opening statement untuk membangun definisi, tesis, dan argumen utama.
 2. Giliran berikutnya bergantian. Setiap tim harus menanggapi setidaknya satu argumen spesifik dari lawan, bukan sekadar menyampaikan pidato baru.
 3. Argumen baru tetap boleh diperkenalkan jika relevan, tetapi tidak menghapus argumen lama yang belum dijawab.
-4. Setelah masing-masing tim memiliki minimal 3 respons dan jumlah responsnya seimbang, moderator mengevaluasi:
+4. Setelah masing-masing tim memiliki minimal 5 babak dan jumlah responsnya seimbang, moderator mengevaluasi:
    - **CONTINUE:** debat masih berkembang atau masih ada argumen penting yang perlu dijawab.
    - **FINAL_EXCHANGE:** masing-masing tim mendapat satu respons terakhir untuk benturan paling penting.
    - **CLOSE:** debat dapat ditutup jika kesempatan seimbang, tidak ada argumen inti yang masih membutuhkan kesempatan balasan yang wajar, dan pertukaran berikutnya cenderung mengulang poin.
-5. Maksimal 5 respons utama per tim. Jika jumlah respons kedua tim belum seimbang, debat harus dilanjutkan untuk memberi kesempatan yang setara.
+5. Maksimal 10 babak (10 respons utama per tim). Jika jumlah respons kedua tim belum seimbang, debat harus dilanjutkan untuk memberi kesempatan yang setara.
 6. Debat hanya masuk ke panel juri setelah ditutup melalui keputusan moderator atau setelah final exchange selesai dan ditutup.
 
 ## Unanswered Argument Rule
