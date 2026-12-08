@@ -162,9 +162,9 @@ export async function renderToMp4(
         return { videoPath, audioPath };
       },
       {
-        onSegmentStarted: request.segmentOptions?.onSegmentStarted,
-        onSegmentFailed: request.segmentOptions?.onSegmentFailed,
-        onSegmentReused: async (segment) => {
+        onStarted: request.segmentOptions?.onSegmentStarted,
+        onFailed: request.segmentOptions?.onSegmentFailed,
+        onReused: async (segment) => {
           completedFrames += segment.frameCount;
           await request.segmentOptions?.onSegmentReused?.(segment);
           await onProgress(Math.max(5, Math.min(82, Math.round(5 + (completedFrames / durationInFrames) * 77))));
