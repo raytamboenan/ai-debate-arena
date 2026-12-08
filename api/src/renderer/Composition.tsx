@@ -276,7 +276,7 @@ const SceneFrame: React.FC<{
         </div>
       </div>
       <div style={{ position: 'absolute', left: 88, top: 64, color: '#9db8e8', fontSize: 22, letterSpacing: 6 }}>AI DEBATE ARENA · TWO-SHOT</div>
-      {asset?.audioPath ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} /> : null}
+      {asset?.audioPath ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} allowAmplification /> : null}
       {cues.map((cue, index) => <Sequence key={index} from={cue.startFrame} durationInFrames={cue.durationInFrames}>
         <div style={{ position: 'absolute', bottom: 105, left: 180, right: 180, textAlign: 'center', fontSize: 38, fontWeight: 700, background: 'rgba(0,0,0,.68)', padding: '16px 26px', borderRadius: 14 }}>{cue.text}</div>
       </Sequence>)}
@@ -315,7 +315,7 @@ const SceneFrame: React.FC<{
         </div>
       : null}
     {asset?.audioPath && (scene.kind === 'speaker' || isNarration)
-      ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} />
+      ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} allowAmplification />
       : null}
     {cues.map((cue, index) => <Sequence key={index} from={cue.startFrame} durationInFrames={cue.durationInFrames}>
       <div style={{ position: 'absolute', bottom: 68, left: 180, right: 180, textAlign: 'center', fontSize: 40, lineHeight: 1.2, fontWeight: 700, textShadow: '0 3px 12px #000', background: 'rgba(0,0,0,.68)', padding: '18px 28px', borderRadius: 14 }}>{cue.text}</div>
