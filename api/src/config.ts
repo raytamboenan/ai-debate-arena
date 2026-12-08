@@ -47,7 +47,7 @@ const envSchema = z.object({
   AUTH_JWKS_URL: z.string().url().optional(),
   AUTH_ISSUER: z.string().min(1).optional(),
   AUTH_AUDIENCE: z.string().min(1).optional(),
-  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256').refine((value) => value.split(',').map((item) => item.trim()).filter(Boolean).every((algorithm) => ['RS256', 'ES256'].includes(algorithm)), 'Only asymmetric RS256 and ES256 OIDC algorithms are allowed.'),
+  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256').refine((value) => { const algorithms = value.split(',').map((item) => item.trim()).filter(Boolean); return algorithms.length > 0 && algorithms.every((algorithm) => ['RS256', 'ES256'].includes(algorithm)); }, 'Only asymmetric RS256 and ES256 OIDC algorithms are allowed.'),
   CORS_ORIGINS: z.string().min(1),
   OPS_METRICS_TOKEN: z.string().min(32).optional(),
   S3_ENDPOINT: z.string().url().optional(),
