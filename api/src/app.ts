@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
 import type { AppConfig } from './config.js';
@@ -89,9 +90,25 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   });
 
+  const oidcJwks = deps.config.authMode === 'oidc' && deps.config.authJwksUrl
+    ? createRemoteJWKSet(new URL(deps.config.authJwksUrl))
+    : null;
+
   app.decorate('authenticate', async (request: FastifyRequest) => {
     try {
-      await request.jwtVerify();
+      if (oidcJwks) {
+        const authorization = request.headers.authorization || '';
+        const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+        if (!token) throw new Error('Bearer token missing.');
+        const verified = await jwtVerify(token, oidcJwks, {
+          issuer: deps.config.authIssuer,
+          audience: deps.config.authAudience,
+          algorithms: deps.config.authAllowedAlgorithms
+        });
+        request.user = verified.payload as typeof request.user;
+      } else {
+        await request.jwtVerify();
+      }
     } catch {
       throw new AppError(401, 'UNAUTHENTICATED', 'A valid bearer token is required.');
     }
@@ -105,8 +122,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (
       !claims.sub ||
       claims.sub.length > 256 ||
-      claims.iss !== deps.config.jwtIssuer ||
-      !audiences.includes(deps.config.jwtAudience)
+      (!oidcJwks && (
+        claims.iss !== deps.config.jwtIssuer ||
+        !audiences.includes(deps.config.jwtAudience)
+      ))
     ) {
       throw new AppError(401, 'INVALID_TOKEN_CLAIMS', 'The bearer token has invalid issuer, audience, or subject claims.');
     }
