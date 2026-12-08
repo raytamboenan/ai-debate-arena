@@ -757,10 +757,37 @@ async function publishFinalVerdict(env, match, turns) {
 
   if (env.ASSETS && typeof env.ASSETS.put === "function") {
     const snapshot = await getMatchSnapshot(env, match.owner_id, match.match_id);
-    await env.ASSETS.put("matches/" + match.match_id + "/transcript.json", JSON.stringify(snapshot), {
-      httpMetadata: { contentType: "application/json; charset=utf-8" },
-      customMetadata: { matchId: match.match_id, createdAt: completedAt }
-    });
+    const archive = JSON.stringify(snapshot);
+    const archiveBytes = new TextEncoder().encode(archive).byteLength;
+    const maxArchiveBytes = 8 * 1024 * 1024 * 1024;
+    const reservation = archiveBytes <= maxArchiveBytes
+      ? await env.DB.prepare(
+        "INSERT INTO r2_archive_usage (id, reserved_bytes, stored_bytes, object_count, updated_at) VALUES ('global', ?, 0, 0, ?) " +
+        "ON CONFLICT(id) DO UPDATE SET reserved_bytes = reserved_bytes + excluded.reserved_bytes, updated_at = excluded.updated_at " +
+        "WHERE stored_bytes + reserved_bytes + excluded.reserved_bytes <= ? RETURNING reserved_bytes"
+      ).bind(archiveBytes, nowIso(), maxArchiveBytes).first()
+      : null;
+
+    if (!reservation) {
+      await addEvent(env, match.match_id, "archive.skipped_storage_cap", { archiveBytes, maxArchiveBytes });
+    } else {
+      try {
+        await env.ASSETS.put("matches/" + match.match_id + "/transcript.json", archive, {
+          httpMetadata: { contentType: "application/json; charset=utf-8" },
+          customMetadata: { matchId: match.match_id, createdAt: completedAt }
+        });
+        await env.DB.prepare(
+          "UPDATE r2_archive_usage SET reserved_bytes = MAX(0, reserved_bytes - ?), stored_bytes = stored_bytes + ?, object_count = object_count + 1, updated_at = ? WHERE id = 'global'"
+        ).bind(archiveBytes, archiveBytes, nowIso()).run();
+      } catch (error) {
+        await env.DB.prepare(
+          "UPDATE r2_archive_usage SET reserved_bytes = MAX(0, reserved_bytes - ?), updated_at = ? WHERE id = 'global'"
+        ).bind(archiveBytes, nowIso()).run();
+        await addEvent(env, match.match_id, "archive.failed", {
+          message: String(error && error.message ? error.message : "R2 archive failed").slice(0, 500)
+        });
+      }
+    }
   }
 }
 
