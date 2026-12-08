@@ -10,7 +10,7 @@ This deployment target is intentionally limited to the **Fully AI-Driven Debate 
 - Cloudflare Queues processes each debate asynchronously. One consumer runs at a time to keep free-tier use predictable.
 - Cloudflare Workers AI runs one hosted open-weight model for three debate roles and five separately prompted final judges.
 - Cloudflare R2 stores a JSON transcript archive after a match completes.
-- GitHub Actions runs tests and deploys the Worker after the branch is merged to `main`, once repository secrets and the D1 database ID are configured.
+- GitHub Actions runs tests and deploys the Worker after the branch is merged to `main`, once repository secrets are configured.
 
 ## Zero-budget guardrails
 
@@ -68,17 +68,18 @@ Do not change the existing Pages publishing source as part of this backend setup
 
 First, open **Workers & Pages → AI → Workers AI** in the Cloudflare dashboard and verify that Workers AI is available on the Free plan. Do not upgrade the account. The Worker uses the configured model binding and does not require an external provider API key. If Cloudflare presents a model license acknowledgement on first use, review and accept it there.
 
+The D1 database has already been created in the Cloudflare dashboard. Its ID is configured in `cloudflare/wrangler.jsonc`, so do not create a second D1 database or add the ID as a GitHub secret/variable.
+
 Run these commands from the `cloudflare/` directory after installing Node.js:
 
 ```bash
 npm install
 npx wrangler login
-npx wrangler d1 create ada-debate-arena
 npx wrangler r2 bucket create ada-debate-arena-assets
 npx wrangler queues create ada-debate-jobs
 ```
 
-Copy the D1 `database_id` printed by the D1 create command. The dead-letter queue `ada-debate-jobs-dlq` is declared in Wrangler configuration and Cloudflare can create it when the Worker consumer is deployed.
+The configured D1 ID is a resource identifier, not a credential. The dead-letter queue `ada-debate-jobs-dlq` is declared in Wrangler configuration and Cloudflare can create it when the Worker consumer is deployed.
 
 Do not create a DNS record for `api.aidebate.filmnest.app` manually. The Worker custom-domain configuration creates its DNS record and certificate when the Worker is deployed. Remove any pre-existing DNS record for that exact API hostname first. Cloudflare requires an active zone and cannot attach a Worker Custom Domain to a hostname that already has a CNAME record. See [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
@@ -102,7 +103,7 @@ openssl rand -hex 32
 
 Do not commit the API token or session secret. Do not paste them into a chat message.
 
-## 5. Add GitHub Actions secrets and variables
+## 5. Add GitHub Actions secrets
 
 Open repository **Settings → Secrets and variables → Actions**.
 
@@ -111,16 +112,13 @@ Add these repository secrets:
 - `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID.
 - `SESSION_SIGNING_SECRET`: the random 64-character hex secret generated above.
 
-Add this repository variable:
-- `CLOUDFLARE_D1_DATABASE_ID`: the D1 database UUID copied in step 3.
-
-The GitHub Actions workflow deliberately skips deployment if any of these values are missing. Pull requests still run the Worker unit tests and Wrangler dry-run.
+The GitHub Actions workflow deliberately skips deployment if any of these secrets are missing. Pull requests still run the Worker unit tests and Wrangler dry-run.
 
 ## 6. Deployment behavior
 
 After the zero-budget branch is merged to `main`:
 1. GitHub Actions installs Wrangler.
-2. The workflow injects the D1 ID into a temporary deployment config.
+2. The workflow prepares a temporary deployment config using the D1 ID already committed in `wrangler.jsonc`.
 3. D1 migrations are applied remotely.
 4. The session signing secret is installed as a Worker secret.
 5. Wrangler deploys the Worker, its AI binding, D1 binding, R2 binding, queue producer/consumer, and the API custom domain.
