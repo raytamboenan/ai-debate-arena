@@ -1,6 +1,6 @@
 import { config } from './config.js';
 import { pool } from './db.js';
-import { redis, videoQueue } from './queue.js';
+import { aiDebateQueue, redis, videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
@@ -24,7 +24,7 @@ async function main() {
   );
   const aiDebateService = new AIDebateService(
     pool,
-    videoQueue,
+    aiDebateQueue,
     config.debateProfiles,
     config.judgeProfiles,
     new OpenAICompatibleDebateProvider(config.debateTimeoutMs),
@@ -47,6 +47,7 @@ async function main() {
 
   app.addHook('onClose', async () => {
     await videoQueue.close();
+    await aiDebateQueue.close();
     await redis.quit();
     await storage.close();
     await pool.end();
