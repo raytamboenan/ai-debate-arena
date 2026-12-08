@@ -83,23 +83,40 @@ The configured D1 ID is a resource identifier, not a credential. The dead-letter
 
 Do not create a DNS record for `api.aidebate.filmnest.app` manually. The Worker custom-domain configuration creates its DNS record and certificate when the Worker is deployed. Remove any pre-existing DNS record for that exact API hostname first. Cloudflare requires an active zone and cannot attach a Worker Custom Domain to a hostname that already has a CNAME record. See [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 
-## 4. Create a Cloudflare Account API token for CI/CD
+## 4. Prepare the Worker and create a Cloudflare Account API token
+
+### 4.1 Create the Worker shell once
+
+The repository config names the Worker `ada-ai-debate-api`. Create this empty shell from the Cloudflare dashboard before creating the CI token, so the token can be restricted to this one Worker instead of receiving account-wide Workers Admin access.
+
+1. Open **Workers & Pages** in the Cloudflare dashboard.
+2. Select **Create application → Create Worker** (the exact label may be **Create Worker** or **Start with Hello World**).
+3. Name it exactly `ada-ai-debate-api`.
+4. Deploy the default Hello World script.
+5. Do not add a custom domain, bindings, secrets, or routes manually. The first GitHub Actions deployment will replace the placeholder with the repository code and configure the bindings and custom domain.
+
+If a Worker with this exact name already exists, do not create another one; continue to token creation.
+
+### 4.2 Create an Account API token for CI/CD
 
 Prefer an **Account API token** because it acts as a service identity for GitHub Actions and is not tied to an individual user's login. In Cloudflare, select the account that owns the `filmnest.app` zone, then open **Manage account → Account API tokens** (or **Manage account → Settings → Account settings → Account API tokens** in the newer dashboard). Create a token named `AI Debate Arena GitHub Actions`.
 
-Use the following narrowly scoped permission policies:
+Use these permission policies:
 
-**Policy A — Entire Account**
-- Workers: **Admin** for the first deployment because the Worker `ada-ai-debate-api` does not exist yet. After the first successful deployment, reduce this to **Editor** scoped to that Worker.
+**Policy A — Specified Workers**
+- Select only Worker `ada-ai-debate-api`.
+- Grant **Editor** access. This allows CI to update and deploy the existing Worker without permission to create or delete other Workers.
+
+**Policy B — Entire Account**
 - D1: **Edit**, so GitHub Actions can apply the remote database migrations.
 - Queues: **Edit**, so Wrangler can configure the Worker queue consumer and dead-letter queue.
 - Account Settings: **Read**, for Wrangler account metadata when requested.
 
-**Policy B — Specified Domain**
+**Policy C — Specified Domain**
 - Select only `filmnest.app`.
 - Workers Routes: **Write**, so the first deployment can attach the custom domain `api.aidebate.filmnest.app`.
 
-Do not grant DNS Write, Zone Edit, Billing, or Global API Key access. The Worker already has R2 and D1 bindings in its Wrangler config; Cloudflare's current Workers authorization guidance says deploying a Worker with resource bindings does not require separate R2 permissions. D1 Edit is still needed because this workflow explicitly applies remote D1 migrations. If the dashboard only shows the older permission labels, use the equivalent `Workers Scripts: Edit` and `Workers Routes: Edit` entries and let CI report any missing scope rather than granting unrelated permissions.
+Do not grant Workers Admin, DNS Write, Zone Edit, Billing, or Global API Key access. The Worker already has R2 and D1 bindings in its Wrangler config; Cloudflare's current Workers authorization guidance says deploying a Worker with resource bindings does not require separate R2 permissions. D1 Edit is still needed because this workflow explicitly applies remote D1 migrations. If the dashboard only shows older permission labels, choose the equivalent **Workers Scripts: Edit**, **D1: Edit**, **Queues: Edit**, and **Workers Routes: Edit** entries with the same account/domain scopes.
 
 Copy the **Account ID** for the same Cloudflare account. You can find it from **Workers & Pages → Account Details**, or from the `filmnest.app` domain Overview page's API section.
 
