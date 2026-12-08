@@ -923,16 +923,17 @@ async function handleQueue(batch, env) {
       const messageText = String(error && error.message ? error.message : error);
       const quotaFailure = /3036|daily free allocation|neurons|quota/i.test(messageText);
       const providerBusy = /429|too many requests|capacity/i.test(messageText);
+      const paidModelRestriction = /5035|workers paid|paid plan required|upgrade to paid/i.test(messageText);
       const attempts = Number(message.attempts || 1);
-      if (quotaFailure || providerBusy || attempts >= 3) {
-        const reason = quotaFailure ? "AI_FREE_QUOTA_REACHED" : (providerBusy ? "AI_PROVIDER_BUSY" : "WORKER_RETRIES_EXHAUSTED");
+      if (quotaFailure || providerBusy || paidModelRestriction || attempts >= 3) {
+        const reason = quotaFailure ? "AI_FREE_QUOTA_REACHED" : (providerBusy ? "AI_PROVIDER_BUSY" : (paidModelRestriction ? "AI_MODEL_NOT_AVAILABLE_ON_FREE" : "WORKER_RETRIES_EXHAUSTED"));
         if (matchId) {
           await env.DB.prepare(
             "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = ?, error_message = ?, updated_at = ? WHERE match_id = ? AND status NOT IN ('completed', 'cancelled')"
           ).bind(reason, messageText.slice(0, 1000), nowIso(), matchId).run();
           await addEvent(env, matchId, "match.needs_attention", { reason });
         }
-        if (quotaFailure || providerBusy) {
+        if (quotaFailure || providerBusy || paidModelRestriction) {
           message.ack();
         } else {
           // The configured retry ceiling moves this final failed delivery to the DLQ.
