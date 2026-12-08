@@ -25,7 +25,7 @@
     {
       "binding": "DB",
       "database_name": "ada-debate-arena",
-      "database_id": "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID",
+      "database_id": "a1a3e56d-8ba5-47c4-8d21-4e5fbe99249e",
       "migrations_dir": "migrations"
     }
   ],
