@@ -429,7 +429,11 @@ This is the target structure, not a claim that these directories already exist. 
 | 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
 | 6 | Phase 6 QA/pilot | All prior phases |
 | 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
-| 8 | Phase 8 final video quality assurance | Phase 5 renderer + Phase 7 audio mix |\n| 9 | Phase 9 resumable rendering | Phase 8 quality gate |\n| 10 | Phase 10 performance optimization | Phase 9 segment pipeline |\n| 11 | Phase 11 production operations | Phases 9–10 |\n| 12 | Phase 12 end-to-end qualification | Phases 8–11 |
+| 8 | Phase 8 final video quality assurance | Phase 5 renderer + Phase 7 audio mix |
+| 9 | Phase 9 resumable rendering | Phase 8 quality gate |
+| 10 | Phase 10 performance optimization | Phase 9 segment pipeline |
+| 11 | Phase 11 production operations | Phases 9–10 |
+| 12 | Phase 12 end-to-end qualification | Phases 8–11 |
 
 The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
 
