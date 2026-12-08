@@ -7,7 +7,7 @@ import type { Queue } from 'bullmq';
 import { AIDebateService } from '../src/services/ai-debate.js';
 import type { JudgeProfile } from '../src/providers/judge/types.js';
 import type { DebateGenerationProvider } from '../src/providers/debate/types.js';
-import type { VideoQueueJobPayload } from '../src/queue.js';
+import type { AIDebateJobPayload } from '../src/queue.js';
 
 test('PostgreSQL-backed AI debate completes five rounds and publishes only a five-judge verdict', {
   skip: !process.env.DATABASE_URL
@@ -30,7 +30,7 @@ test('PostgreSQL-backed AI debate completes five rounds and publishes only a fiv
   const judges = Array.from({ length: 5 }, (_, index) => profile('judge-' + (index + 1)));
   const queue = {
     async add() { return { id: 'integration-job-' + randomUUID() }; }
-  } as unknown as Queue<VideoQueueJobPayload>;
+  } as unknown as Queue<AIDebateJobPayload>;
   const provider: DebateGenerationProvider = {
     async generate(_selectedProfile, request) {
       if (request.systemPrompt.includes('neutral chair')) {
