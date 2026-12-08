@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -75,7 +75,7 @@ test('SRT inspection validates real line breaks, cue order, and video bounds', (
   assert.throws(() => inspectSrtContent('', 60, { required: true }), /contains no subtitle cues/);
   assert.throws(() => inspectSrtContent(valid.replace('2\n', '3\n'), 60), /non-sequential index/);
   assert.throws(() => inspectSrtContent(valid.replace('00:00:01,900', '00:00:03,000'), 60), /extends beyond/);
-  assert.throws(() => inspectSrtContent(valid.replace('00:00:01,100', '00:00:00,500'), 60), /out of order/);
+  assert.throws(() => inspectSrtContent(valid.replace('00:00:00,000 --> 00:00:01,000', '00:00:01,500 --> 00:00:01,800'), 60), /out of order/);
 });
 
 test('rendered-file validation runs ffprobe, a full decode, and audio clipping measurements', async () => {
