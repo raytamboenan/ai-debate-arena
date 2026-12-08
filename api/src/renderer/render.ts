@@ -163,7 +163,6 @@ export async function renderToMp4(
       },
       {
         onSegmentStarted: request.segmentOptions?.onSegmentStarted,
-        onSegmentCompleted: request.segmentOptions?.onSegmentCompleted,
         onSegmentFailed: request.segmentOptions?.onSegmentFailed,
         onSegmentReused: async (segment) => {
           completedFrames += segment.frameCount;
