@@ -60,6 +60,15 @@
 | Thumbnail integrity | PNG structure and 1920×1080 dimensions | Phase 8 CI passed |
 | Subtitle integrity | SRT line breaks, cue ordering, timestamps, timeline bounds | Phase 8 CI passed |
 | Render quality report | Quality-check stage, persisted pass report, fail-closed publication | Phase 8 CI passed |
+| Segment planning and checkpoint integrity | Contiguous frame ranges, SHA-256 checkpoints, verified resume | Phase 9 CI passed |
+| Worker-restart resume | Reuse completed segments and render only missing segments | Phase 9 CI passed |
+| Local render asset cache | SHA-256, tenant isolation, active leases, LRU eviction | Phase 10 CI passed |
+| CPU-aware rendering controls | Worker/render concurrency, off-thread cache, duration cap | Phase 10 CI passed |
+| Render event history | Owner-scoped lifecycle and segment events | Phase 11 CI passed |
+| Internal operations metrics | Token-protected queue, job, segment, cache metrics | Phase 11 CI passed |
+| Segment/event retention | Seven-day checkpoint cleanup and 90-day event retention | Phase 11 CI passed |
+| Synthetic segmented MP4 qualification | Remotion chunk assembly, H.264/AAC, full Phase 8 QA | Phase 12 CI pending |
+| Worker restart end-to-end simulation | Durable checkpoint reuse after interrupted render | Phase 12 CI pending |
 | Real-provider visual/listening sign-off | Indonesian/English avatars, lip-sync, dialogue, music, subtitles, judge overlays | Manual review required |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
@@ -68,11 +77,10 @@
 
 ## Release blockers found during QA
 
-The response score-card, final verdict, listener reaction, cinematic camera, and audio-mix foundations are implemented. The remaining production blockers are:
+The response score-card, final verdict, listener reaction, cinematic camera, audio mix, automated output QA, resumable segments, performance controls, and operations telemetry are implemented. The remaining production blockers are:
 
-1. **Real audio quality:** the audio mix and automated technical checks are implemented. Real provider output still needs listening tests for voice intelligibility, ducking smoothness, loudness consistency, and perceived quality.
-2. **Real-media sign-off:** Phase 8 adds automated MP4 metadata inspection, full FFmpeg decode, audio silence/clipping guardrails, audio/video duration checks, PNG thumbnail checks, SRT validation, and a fail-closed quality stage. Synthetic fixtures validate the tooling; real Indonesian/English provider renders still need human visual and listening approval.
-3. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
+1. **Real audio/video quality:** Phase 8 technical checks and Phase 9 resumability are integrated. Real provider output still needs visual and listening tests for avatar identity, lip-sync, voice intelligibility, ducking, loudness, subtitles, and judge overlays.
+2. **Phase 12 qualification:** synthetic segmented H.264/AAC assembly and worker-restart simulation have been added; their CI run must pass. This does not replace real-provider human review.
 4. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, listener reaction quality, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
 5. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.
 
@@ -83,7 +91,8 @@ The response score-card, final verdict, listener reaction, cinematic camera, and
 The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.
 
 A limited pilot may begin only after:
-- real-file audio loudness/intelligibility QA, output verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
+- real-file audio loudness/intelligibility and visual/lip-sync QA passes on approved provider media;
+- Phase 12 synthetic chunked-render and worker-restart qualification passes CI;
 - a real Indonesian and English provider benchmark passes;
 - all avatar/voice profiles have documented rights and consent approval;
 - authentication and production infrastructure are deployed and security-reviewed;

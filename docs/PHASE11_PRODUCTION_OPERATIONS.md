@@ -1,6 +1,6 @@
 # Phase 11 · Production Operations and Observability
 
-**Status:** implementation integrated; CI validation pending.
+**Status:** merged to main; typecheck, API tests, migrations, and Docker image CI passed.
 
 ## Operational visibility
 
