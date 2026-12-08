@@ -75,11 +75,11 @@ const worker = new Worker<VideoQueueJobPayload>(
       return { retried: payload.judgeId };
     }
     if (job.name === 'prune-render-retention') {
-    const result = await service.pruneRenderRetention();
-    workerLog('info', 'retention.pruned', result);
-    return result;
-  }
-  if (job.name === 'render-video') {
+      const result = await service.pruneRenderRetention();
+      workerLog('info', 'retention.pruned', result);
+      return result;
+    }
+    if (job.name === 'render-video') {
       const payload = job.data as VideoRenderJobPayload;
       try {
         await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
