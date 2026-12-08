@@ -244,7 +244,7 @@ async function healthReady(request, env) {
     checks.database = false;
     checks.schema = false;
   }
-  const ready = checks.database && checks.schema && checks.queue && checks.storage && checks.sessionSecret;
+  const ready = checks.database && checks.schema && checks.queue && checks.ai && checks.storage && checks.sessionSecret;
   return jsonResponse(request, env, {
     status: ready ? "ready" : "not_ready",
     service: "ada-cloudflare-ai-debate",
