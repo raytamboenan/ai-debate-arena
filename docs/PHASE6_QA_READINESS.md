@@ -48,7 +48,8 @@
 | Preview verdict reveal | Opening + speaker + listener + response judge + final verdict scene selection | API CI passed |
 | Listener reaction upload contract | MP4 allowlist, rights attestation, expression enum, team/avatar metadata | New tests, CI pending |
 | Final listener reaction preflight | Every final listener scene resolves to its assigned avatar/expression clip | New tests, CI pending |
-| Cinematic timeline and camera | Overlap-aware transitions, scene duration, camera motion, split-screen presets | New tests, CI pending |\n| Studio listener controls | Listener expression, upload metadata, rights attestation, camera controls | Frontend tests, CI pending |
+| Cinematic timeline and camera | Overlap-aware transitions, scene duration, camera motion, split-screen presets | New tests, CI pending |
+| Studio listener controls | Listener expression, upload metadata, rights attestation, camera controls | Frontend tests, CI pending |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
