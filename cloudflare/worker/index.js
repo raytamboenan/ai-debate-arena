@@ -879,7 +879,12 @@ async function handleQueue(batch, env) {
           ).bind(quotaFailure ? "AI_FREE_QUOTA_REACHED" : "WORKER_RETRIES_EXHAUSTED", messageText.slice(0, 1000), nowIso(), matchId).run();
           await addEvent(env, matchId, "match.needs_attention", { reason: quotaFailure ? "AI_FREE_QUOTA_REACHED" : "WORKER_RETRIES_EXHAUSTED" });
         }
-        message.ack();
+        if (quotaFailure) {
+          message.ack();
+        } else {
+          // The configured retry ceiling moves this final failed delivery to the DLQ.
+          message.retry({ delaySeconds: 30 });
+        }
       } else {
         message.retry({ delaySeconds: 30 * attempts });
       }
