@@ -394,12 +394,17 @@ This is the target structure, not a claim that these directories already exist. 
 - Internal metrics remain hidden unless a 32-character-or-longer token is configured.
 - Expired checkpoints and old events are pruned by a scheduled worker job.
 
-### Phase 12 — End-to-End Production Qualification (automated synthetic qualification in progress)
+### Phase 12 — End-to-End Production Qualification (merged to main; synthetic E2E and worker-restart CI passed, manual release sign-off pending)
 
 **Repository paths**
 - api/test/renderer-production-qualification.test.ts
 - api/test/renderer-segments.test.ts
 - docs/PHASE12_PRODUCTION_QUALIFICATION.md
+
+**Automated CI passed**
+- Synthetic segmented H.264/AAC assembly and Phase 8 quality gate.
+- Worker-restart simulation reuses a durable checkpoint and renders only the missing segment.
+- API typecheck, tests, migrations, Docker build, and frontend regression.
 
 **Implemented test scope**
 - Create synthetic 1080p30 H.264 transport-stream chunks and separate AAC audio.
