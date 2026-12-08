@@ -53,13 +53,13 @@
 | Music bed upload contract | MP3/WAV allowlist, license type, rights attestation, attribution | API CI passed |
 | Speech-aware music ducking | Voice scene ranges, attack/release envelope, fade-in/out | API CI passed |
 | Voice gain and Studio audio controls | Voice/music level, ducking depth, attack/release settings | Frontend CI passed |
-| Synthetic audio playback and loudness QA | FFmpeg H.264/AAC fixture, full decode, silence/clipping guardrails | Phase 8 CI pending |
+| Synthetic audio playback and loudness QA | FFmpeg H.264/AAC fixture, full decode, silence/clipping guardrails | Phase 8 CI passed |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
-| Master output metadata | MP4/H.264/AAC, 1080p30, pixel format, duration, audio/video sync | Phase 8 CI pending |
-| Full media decode | FFmpeg decode of both video and audio streams | Phase 8 CI pending |
-| Thumbnail integrity | PNG structure and 1920×1080 dimensions | Phase 8 CI pending |
-| Subtitle integrity | SRT line breaks, cue ordering, timestamps, timeline bounds | Phase 8 CI pending |
-| Render quality report | Quality-check stage, persisted pass report, fail-closed publication | Phase 8 CI pending |
+| Master output metadata | MP4/H.264/AAC, 1080p30, pixel format, duration, audio/video sync | Phase 8 CI passed |
+| Full media decode | FFmpeg decode of both video and audio streams | Phase 8 CI passed |
+| Thumbnail integrity | PNG structure and 1920×1080 dimensions | Phase 8 CI passed |
+| Subtitle integrity | SRT line breaks, cue ordering, timestamps, timeline bounds | Phase 8 CI passed |
+| Render quality report | Quality-check stage, persisted pass report, fail-closed publication | Phase 8 CI passed |
 | Real-provider visual/listening sign-off | Indonesian/English avatars, lip-sync, dialogue, music, subtitles, judge overlays | Manual review required |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
