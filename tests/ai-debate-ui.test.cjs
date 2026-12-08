@@ -78,14 +78,14 @@ test('browser UI contains no provider API keys or token persistence', () => {
 });
 
 test('Cloudflare guest sessions are cookie-backed and lazy so Manual mode stays API-free', () => {
-  assert.match(indexSource, /frontend-modules\\/cloudflare-guest-auth\\.js/);
-  assert.match(indexSource, /id="ai-session-button"/);
-  assert.match(indexSource, /id="ai-session-status"/);
-  assert.match(guestAuth, /usesCookies: true/);
-  assert.match(guestAuth, /window\.ADA_AI_AUTH/);
-  assert.doesNotMatch(guestAuth, /window\.ADA_AUTH\s*=/);
-  assert.match(guestAuth, /credentials: 'include'/);
-  assert.match(guestAuth, /Aktifkan Sesi Tamu/);
-  assert.doesNotMatch(guestAuth, /void initialize\\(\\)/);
+  assert.ok(indexSource.includes('frontend-modules/cloudflare-guest-auth.js'));
+  assert.ok(indexSource.includes('id="ai-session-button"'));
+  assert.ok(indexSource.includes('id="ai-session-status"'));
+  assert.ok(guestAuth.includes('usesCookies: true'));
+  assert.ok(guestAuth.includes('window.ADA_AI_AUTH'));
+  assert.ok(!guestAuth.includes('window.ADA_AUTH ='));
+  assert.ok(guestAuth.includes("credentials: 'include'"));
+  assert.ok(guestAuth.includes('Aktifkan Sesi Tamu'));
+  assert.ok(!guestAuth.includes('void initialize()'));
   assert.doesNotMatch(guestAuth, /localStorage|sessionStorage/);
 });
