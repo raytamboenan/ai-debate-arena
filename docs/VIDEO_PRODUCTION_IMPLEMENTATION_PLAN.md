@@ -232,8 +232,11 @@ This is the target structure, not a claim that these directories already exist. 
 - Fixed the legacy localStorage migration initialization bug and added localStorage/backup regression coverage.
 - Corrected preview scene selection so the short preview includes opening, speaker, and judge reveal.
 - Corrected lip-sync metadata propagation and require verified lip-sync for final MP4 exports; preview-only unverified clips are explicitly labelled.
-- Added automated renderer tests and a Phase 6 QA readiness log.
-- Production rollout is not approved yet. Judge score-card binding, final verdict binding, listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
+- Integrated per-response five-judge score cards into Remotion using the latest response-hash-matched backend batch, with snapshot fallback for manual/offline evaluations.
+- Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
+- Expanded preview selection to include opening, one speaker response, response judge reveal, and final verdict.
+- Included judging data in render idempotency and added unit coverage for completed, partial, invalid, and draw results.
+- Production rollout is not approved yet. Listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
 
 
 **Rollout rule**
