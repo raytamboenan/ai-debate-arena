@@ -192,3 +192,13 @@ The three debate roles and five judges use the same Workers AI model to keep the
 ## Scope intentionally deferred
 
 The existing Video Studio uses PostgreSQL, Redis/BullMQ, Node.js, and Remotion. It is not migrated by this Worker deployment. R2 is provisioned for future media assets, but no video rendering job is started by this API. Manual debate remains independent and does not require Cloudflare resources.
+
+
+## 8. Verify the first deployment
+
+After the GitHub Actions workflow deploys `ada-ai-debate-api`, it automatically checks:
+
+- `https://api.aidebate.filmnest.app/health/live` — confirms that the Worker responds.
+- `https://api.aidebate.filmnest.app/health/ready` — confirms D1 connectivity and schema, Queue binding, Workers AI binding, R2 binding, and `SESSION_SIGNING_SECRET`.
+
+The readiness endpoint returns HTTP 200 only when all required checks pass. If it returns HTTP 503, inspect the JSON `checks` object and the Worker logs before testing a debate. The workflow retries both endpoints for a short propagation window after deployment.
