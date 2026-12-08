@@ -67,8 +67,8 @@
 | Render event history | Owner-scoped lifecycle and segment events | Phase 11 CI passed |
 | Internal operations metrics | Token-protected queue, job, segment, cache metrics | Phase 11 CI passed |
 | Segment/event retention | Seven-day checkpoint cleanup and 90-day event retention | Phase 11 CI passed |
-| Synthetic segmented MP4 qualification | Remotion chunk assembly, H.264/AAC, full Phase 8 QA | Phase 12 CI pending |
-| Worker restart end-to-end simulation | Durable checkpoint reuse after interrupted render | Phase 12 CI pending |
+| Synthetic segmented MP4 qualification | Remotion chunk assembly, H.264/AAC, full Phase 8 QA | Phase 12 CI passed |
+| Worker restart end-to-end simulation | Durable checkpoint reuse after interrupted render | Phase 12 CI passed |
 | Real-provider visual/listening sign-off | Indonesian/English avatars, lip-sync, dialogue, music, subtitles, judge overlays | Manual review required |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
