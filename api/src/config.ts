@@ -47,7 +47,7 @@ const envSchema = z.object({
   AUTH_JWKS_URL: z.string().url().optional(),
   AUTH_ISSUER: z.string().min(1).optional(),
   AUTH_AUDIENCE: z.string().min(1).optional(),
-  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256'),
+  AUTH_ALLOWED_ALGORITHMS: z.string().default('RS256,ES256').refine((value) => value.split(',').map((item) => item.trim()).filter(Boolean).every((algorithm) => ['RS256', 'ES256'].includes(algorithm)), 'Only asymmetric RS256 and ES256 OIDC algorithms are allowed.'),
   CORS_ORIGINS: z.string().min(1),
   OPS_METRICS_TOKEN: z.string().min(32).optional(),
   S3_ENDPOINT: z.string().url().optional(),
@@ -273,7 +273,7 @@ if (env.AUTH_MODE === 'oidc' && (!env.AUTH_JWKS_URL || !env.AUTH_ISSUER || !env.
 
 if (env.NODE_ENV === 'production') {
   if (env.AUTH_MODE !== 'oidc') throw new Error('Production requires AUTH_MODE=oidc; local HS256 authentication is development-only.');
-  if (!env.AUTH_JWKS_URL?.startsWith('https://')) throw new Error('Production AUTH_JWKS_URL must use HTTPS.');
+  if (!env.AUTH_JWKS_URL?.startsWith('https://') || !env.AUTH_ISSUER?.startsWith('https://')) throw new Error('Production AUTH_JWKS_URL and AUTH_ISSUER must use HTTPS.');
   if (!env.DATABASE_SSL) throw new Error('DATABASE_SSL=true is required in production.');
   if (env.CORS_ORIGINS.split(',').some((origin) => !origin.trim().startsWith('https://'))) {
     throw new Error('Production CORS_ORIGINS must contain HTTPS origins only.');
