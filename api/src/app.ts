@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { timingSafeEqual } from 'node:crypto';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
@@ -142,6 +143,22 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return result;
   });
 
+  app.get('/internal/metrics', async (request) => {
+    const expectedToken = deps.config.opsMetricsToken;
+    if (!expectedToken) throw new AppError(404, 'METRICS_NOT_ENABLED', 'Internal metrics are not enabled.');
+    const suppliedToken = request.headers['x-ops-token'];
+    const expected = Buffer.from(expectedToken);
+    const supplied = typeof suppliedToken === 'string' ? Buffer.from(suppliedToken) : Buffer.alloc(0);
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+      throw new AppError(401, 'METRICS_UNAUTHORIZED', 'A valid internal operations token is required.');
+    }
+    const metrics = await deps.service.getOperationalMetrics();
+    return {
+      ...metrics,
+      renderAssetCache: deps.renderService?.getCacheStats() || metrics.renderAssetCache || null
+    };
+  });
+
   const auth = { preHandler: app.authenticate };
 
   app.post('/api/v1/video-projects', {
@@ -208,6 +225,11 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   app.get('/api/v1/render-jobs/:jobId', auth, async (request) => {
     const params = parse(jobIdParamsSchema, request.params);
     return { job: await deps.service.getJob(ownerId(request), params.jobId) };
+  });
+
+  app.get('/api/v1/render-jobs/:jobId/events', auth, async (request) => {
+    const params = parse(jobIdParamsSchema, request.params);
+    return deps.service.getJobEvents(ownerId(request), params.jobId);
   });
 
   app.post('/api/v1/render-jobs/:jobId/cancel', auth, async (request) => {
