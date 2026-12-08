@@ -6,6 +6,7 @@
   var configuration = null;
   var pollTimer = null;
   var pollInFlight = false;
+  var matchRequestVersion = 0;
   var navigator = function () {};
   var toastTimer = null;
 
@@ -271,9 +272,10 @@
     if (!activeMatchId || !client || !client.isAIReady || !client.isAIReady() || pollInFlight) return;
     pollInFlight = true;
     var requestedMatchId = activeMatchId;
+    var requestedVersion = matchRequestVersion;
     try {
       var result = await client.getAIDebate(requestedMatchId);
-      if (activeMatchId !== requestedMatchId) return;
+      if (activeMatchId !== requestedMatchId || matchRequestVersion !== requestedVersion) return;
       activeMatch = result.match;
       if ($('ai-debate-view') && !$('ai-debate-view').classList.contains('hidden')) renderMatchView(activeMatch);
     } catch (error) {
@@ -288,6 +290,7 @@
   }
 
   function openMatch(matchId) {
+    matchRequestVersion += 1;
     activeMatchId = matchId;
     activeMatch = null;
     navigator('ai-debate');
@@ -321,6 +324,7 @@
       }, 'ai-debate-' + nonce);
       activeMatch = result.match;
       activeMatchId = result.match && result.match.matchId;
+      matchRequestVersion += 1;
       if (!activeMatchId) throw new Error('Backend tidak mengembalikan ID pertandingan.');
       navigator('ai-debate');
       renderMatch();
@@ -337,12 +341,16 @@
     if (!client || !client.isAIReady || !client.isAIReady() || !activeMatchId) return;
     try {
       if (action === 'cancel') {
+        matchRequestVersion += 1;
+        stopPolling();
         var cancelled = await client.cancelAIDebate(activeMatchId);
         activeMatch = cancelled.match;
         renderMatch();
         stopPolling();
         notify('Pertandingan AI dibatalkan.');
       } else if (action === 'retry') {
+        matchRequestVersion += 1;
+        stopPolling();
         var retried = await client.retryAIDebate(activeMatchId);
         activeMatch = retried.match;
         renderMatch();
