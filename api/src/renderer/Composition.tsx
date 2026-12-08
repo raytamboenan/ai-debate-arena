@@ -2,15 +2,181 @@ import React from 'react';
 import { Audio, Composition, OffthreadVideo, Sequence, AbsoluteFill, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import type { RendererAsset, RendererInput, RendererScene } from './types.js';
 import { buildCaptionCues } from './captions.js';
+import { SCORE_RUBRIC } from './judging.js';
 import { FPS, WIDTH, HEIGHT, compositionDuration } from './timeline.js';
+
+const background = 'linear-gradient(140deg,#080e1d 0%,#101d36 55%,#17243a 100%)';
+const panel = {
+  background: 'rgba(8, 15, 31, .82)',
+  border: '1px solid rgba(157, 184, 232, .24)',
+  borderRadius: 18,
+  padding: '22px 24px',
+  minWidth: 0
+} as const;
+
+const ResponseJudgeReveal: React.FC<{ input: RendererInput; scene: RendererScene }> = ({ input, scene }) => {
+  const card = input.responseJudgeCards.find((item) => item.turnId === scene.sourceTurnId);
+  const completedCount = card?.completedCount || 0;
+  const judgeSlots = Array.from({ length: 5 }, (_, index) => card?.judges[index] || null);
+  return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', padding: '64px 88px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ fontSize: 24, letterSpacing: 7, color: '#9db8e8' }}>AI DEBATE ARENA</div>
+      <div style={{ fontSize: 20, letterSpacing: 3, color: '#9db8e8' }}>RESPONSE-LEVEL REVIEW</div>
+    </div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', marginTop: 46, marginBottom: 30 }}>
+      <div>
+        <div style={{ color: '#83a8e8', fontSize: 23, letterSpacing: 4, marginBottom: 12 }}>
+          TURN {card?.round || '—'} · TEAM {card?.speakerTeam || scene.speakerTeam || '—'}
+        </div>
+        <div style={{ fontSize: 48, fontWeight: 800, lineHeight: 1.05 }}>Five independent judges</div>
+        <div style={{ fontSize: 25, color: '#c5d1e4', marginTop: 12 }}>
+          {card?.speakerName || (scene.speakerTeam === 'A' ? input.teamA : input.teamB)} · {card?.stage || scene.title}
+        </div>
+      </div>
+      <div style={{ textAlign: 'right', minWidth: 260 }}>
+        <div style={{ fontSize: 19, color: '#9db8e8', letterSpacing: 3 }}>
+          {completedCount === 5 ? 'FIVE-JUDGE AVERAGE' : 'PROVISIONAL AVERAGE'}
+        </div>
+        <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.05, marginTop: 8 }}>
+          {card?.averageScore == null ? '—' : card.averageScore.toFixed(1)}
+          <span style={{ fontSize: 24, color: '#9db8e8', fontWeight: 500 }}> / 100</span>
+        </div>
+        <div style={{ fontSize: 19, color: '#c5d1e4', marginTop: 8 }}>{completedCount}/5 judges completed</div>
+      </div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 16, height: 510 }}>
+      {judgeSlots.map((judge, index) => <div key={judge?.judgeId || 'pending-' + index} style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+          <strong style={{ fontSize: 23 }}>{judge?.name || 'Judge ' + (index + 1)}</strong>
+          <span style={{ fontSize: 14, letterSpacing: 1.5, color: judge?.status === 'completed' ? '#8fe0bd' : '#f2c47b' }}>
+            {judge?.status ? judge.status.toUpperCase() : 'PENDING'}
+          </span>
+        </div>
+        <div style={{ color: '#9db8e8', fontSize: 16, minHeight: 42, overflow: 'hidden' }}>
+          {judge?.model || 'Awaiting evaluation'}
+        </div>
+        <div style={{ fontSize: 40, fontWeight: 800, color: judge?.total == null ? '#71819c' : '#fff' }}>
+          {judge?.total == null ? '—' : judge.total}
+          <span style={{ fontSize: 17, color: '#9db8e8', fontWeight: 500 }}> / 100</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '7px 10px', fontSize: 15, color: '#c5d1e4' }}>
+          {SCORE_RUBRIC.map((criterion) => <React.Fragment key={criterion.key}>
+            <span>{criterion.label}</span>
+            <strong>{judge?.scores ? judge.scores[criterion.key] : '—'}</strong>
+          </React.Fragment>)}
+        </div>
+        <div style={{ borderTop: '1px solid rgba(157,184,232,.2)', paddingTop: 12, marginTop: 'auto', fontSize: 16, lineHeight: 1.35, color: '#dce6f5', maxHeight: 112, overflow: 'hidden' }}>
+          {judge?.rationale || judge?.error || (judge?.status === 'completed' ? 'No rationale was supplied.' : 'No completed evaluation for this judge yet.')}
+        </div>
+        <div style={{ fontSize: 13, color: '#8194b4', letterSpacing: 1.5 }}>
+          {judge?.source === 'manual' ? 'MANUAL ENTRY' : judge?.source === 'ai' ? 'AI EVALUATION' : 'NOT SUBMITTED'}
+        </div>
+      </div>)}
+    </div>
+    <div style={{ position: 'absolute', bottom: 32, left: 88, right: 88, display: 'flex', justifyContent: 'space-between', color: '#8194b4', fontSize: 16 }}>
+      <span>{input.title}</span>
+      <span>{input.teamA} VS {input.teamB}</span>
+    </div>
+  </AbsoluteFill>;
+};
+
+const FinalVerdictReveal: React.FC<{ input: RendererInput }> = ({ input }) => {
+  const verdict = input.finalVerdict;
+  const ready = verdict.status === 'completed' && verdict.winner !== null;
+  const winnerLabel = !ready
+    ? 'FINAL VERDICT PENDING'
+    : verdict.winner === 'DRAW'
+      ? 'DRAW · NO CLEAR WINNER'
+      : verdict.winner === 'A'
+        ? 'WINNER · TEAM A'
+        : 'WINNER · TEAM B';
+  const judgeSlots = Array.from({ length: 5 }, (_, index) => verdict.judges[index] || null);
+  return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', padding: '54px 84px' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ fontSize: 24, letterSpacing: 7, color: '#9db8e8' }}>AI DEBATE ARENA</div>
+      <div style={{ fontSize: 20, letterSpacing: 3, color: '#9db8e8' }}>FINAL JURY DECISION</div>
+    </div>
+    <div style={{ textAlign: 'center', marginTop: 30 }}>
+      <div style={{ color: ready ? '#8fe0bd' : '#f2c47b', fontSize: 22, letterSpacing: 5 }}>{winnerLabel}</div>
+      <div style={{ fontSize: 54, fontWeight: 800, marginTop: 10 }}>
+        {ready && verdict.winner === 'A' ? verdict.teamA.name
+          : ready && verdict.winner === 'B' ? verdict.teamB.name
+            : ready ? 'The debate is evenly matched' : 'Awaiting all five final judges'}
+      </div>
+      <div style={{ color: '#c5d1e4', fontSize: 20, marginTop: 8 }}>
+        {verdict.judgeCount}/5 final judges completed · {input.title}
+      </div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 1fr', alignItems: 'center', gap: 22, marginTop: 26 }}>
+      <div style={{ ...panel, textAlign: 'center', borderColor: ready && verdict.winner === 'A' ? '#8fe0bd' : 'rgba(157,184,232,.24)' }}>
+        <div style={{ fontSize: 21, color: '#9db8e8', letterSpacing: 3 }}>TEAM A</div>
+        <div style={{ fontSize: 30, fontWeight: 700, marginTop: 6 }}>{verdict.teamA.name}</div>
+        <div style={{ fontSize: 58, fontWeight: 800, marginTop: 6 }}>
+          {verdict.teamA.score == null ? '—' : verdict.teamA.score.toFixed(1)}
+          <span style={{ fontSize: 21, color: '#9db8e8', fontWeight: 500 }}> / 100</span>
+        </div>
+      </div>
+      <div style={{ textAlign: 'center', color: '#8194b4', fontSize: 24, letterSpacing: 3 }}>VS</div>
+      <div style={{ ...panel, textAlign: 'center', borderColor: ready && verdict.winner === 'B' ? '#8fe0bd' : 'rgba(157,184,232,.24)' }}>
+        <div style={{ fontSize: 21, color: '#9db8e8', letterSpacing: 3 }}>TEAM B</div>
+        <div style={{ fontSize: 30, fontWeight: 700, marginTop: 6 }}>{verdict.teamB.name}</div>
+        <div style={{ fontSize: 58, fontWeight: 800, marginTop: 6 }}>
+          {verdict.teamB.score == null ? '—' : verdict.teamB.score.toFixed(1)}
+          <span style={{ fontSize: 21, color: '#9db8e8', fontWeight: 500 }}> / 100</span>
+        </div>
+      </div>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 12, marginTop: 18 }}>
+      {verdict.criteria.map((criterion) => <div key={criterion.key} style={{ ...panel, padding: '12px 14px', textAlign: 'center' }}>
+        <div style={{ color: '#9db8e8', fontSize: 15, letterSpacing: 1.2 }}>{criterion.label.toUpperCase()}</div>
+        <div style={{ fontSize: 21, fontWeight: 700, marginTop: 7 }}>
+          {criterion.scoreA == null ? '—' : criterion.scoreA.toFixed(1)}
+          <span style={{ color: '#8194b4', fontSize: 15 }}> : </span>
+          {criterion.scoreB == null ? '—' : criterion.scoreB.toFixed(1)}
+        </div>
+      </div>)}
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 12, marginTop: 16 }}>
+      {judgeSlots.map((judge, index) => <div key={judge?.judgeId || 'final-pending-' + index} style={{ ...panel, padding: '14px 16px', minHeight: 175 }}>
+        <div style={{ fontSize: 20, fontWeight: 700 }}>{judge?.name || 'Judge ' + (index + 1)}</div>
+        <div style={{ fontSize: 14, color: '#9db8e8', marginTop: 4, minHeight: 18 }}>{judge?.model || 'Awaiting final score'}</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 12, fontSize: 22, fontWeight: 800 }}>
+          <span>{judge?.scoreA == null ? '—' : judge.scoreA}</span>
+          <span style={{ color: '#8194b4', fontSize: 15, alignSelf: 'center' }}>VS</span>
+          <span>{judge?.scoreB == null ? '—' : judge.scoreB}</span>
+        </div>
+        <div style={{ color: judge?.completed ? '#8fe0bd' : '#f2c47b', fontSize: 13, letterSpacing: 1.2, marginTop: 5 }}>
+          {judge?.winner === 'DRAW' ? 'DRAW' : judge?.winner ? 'TEAM ' + judge.winner : 'PENDING'}
+        </div>
+        <div style={{ borderTop: '1px solid rgba(157,184,232,.2)', marginTop: 9, paddingTop: 8, color: '#c5d1e4', fontSize: 13, lineHeight: 1.3, maxHeight: 55, overflow: 'hidden' }}>
+          {judge?.rationale || (judge?.completed ? 'No rationale was supplied.' : 'Final rationale not available.')}
+        </div>
+      </div>)}
+    </div>
+    <div style={{ position: 'absolute', bottom: 22, left: 84, right: 84, display: 'flex', justifyContent: 'space-between', color: '#8194b4', fontSize: 15 }}>
+      <span>FINAL SCORE · FIVE INDEPENDENT JUDGES</span>
+      <span>{input.teamA} VS {input.teamB}</span>
+    </div>
+  </AbsoluteFill>;
+};
 
 const SceneFrame: React.FC<{ input: RendererInput; scene: RendererScene; asset?: RendererAsset }> = ({ input, scene, asset }) => {
   const frame = useCurrentFrame();
   const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' });
+  if (scene.kind === 'judge-reveal') {
+    return <AbsoluteFill style={{ opacity: fade }}>
+      <ResponseJudgeReveal input={input} scene={scene} />
+    </AbsoluteFill>;
+  }
+  if (scene.kind === 'verdict') {
+    return <AbsoluteFill style={{ opacity: fade }}>
+      <FinalVerdictReveal input={input} />
+    </AbsoluteFill>;
+  }
   const activeTeam = scene.speakerTeam === 'A' ? input.teamA : scene.speakerTeam === 'B' ? input.teamB : 'AI DEBATE ARENA';
   const isSpeaker = scene.kind === 'speaker' || scene.kind === 'listener';
   const cues = asset && input.captionsEnabled && (scene.kind === 'speaker' || scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') ? buildCaptionCues(asset.alignment) : [];
-  return <AbsoluteFill style={{ background: 'linear-gradient(140deg,#080e1d 0%,#101d36 55%,#17243a 100%)', color: '#fff', fontFamily: 'Arial, sans-serif', opacity: fade }}>
+  return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', opacity: fade }}>
     {asset?.videoPath && isSpeaker
       ? <OffthreadVideo src={staticFile(asset.videoPath)} muted style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }} />
       : null}
@@ -21,10 +187,8 @@ const SceneFrame: React.FC<{ input: RendererInput; scene: RendererScene; asset?:
     <div style={{ position: 'absolute', left: 112, top: 82, fontSize: 26, letterSpacing: 8, color: '#9db8e8' }}>AI DEBATE ARENA</div>
     <div style={{ position: 'absolute', left: 112, top: 270, maxWidth: 1500 }}>
       <div style={{ fontSize: 30, color: '#83a8e8', letterSpacing: 4, marginBottom: 26 }}>{scene.kind.toUpperCase().replaceAll('-', ' ')}</div>
-      <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.08 }}>{scene.kind === 'verdict' ? 'THE FINAL VERDICT' : activeTeam}</div>
+      <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.08 }}>{activeTeam}</div>
       <div style={{ fontSize: 38, color: '#c5d1e4', marginTop: 24 }}>{input.title}</div>
-      {scene.kind === 'judge-reveal' ? <div style={{ fontSize: 30, marginTop: 48, color: '#dce6f5' }}>Judge evaluation · {scene.note || 'Scores unavailable'}</div> : null}
-      {scene.kind === 'verdict' ? <div style={{ fontSize: 32, marginTop: 48, color: '#dce6f5' }}>{input.finalWinner || 'Final jury result unavailable'}</div> : null}
     </div>
     {asset?.audioPath && (scene.kind === 'speaker' || scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') ? <Audio src={staticFile(asset.audioPath)} /> : null}
     {cues.map((cue, index) => <Sequence key={index} from={cue.startFrame} durationInFrames={cue.durationInFrames}>
@@ -61,7 +225,14 @@ export const RemotionRoot: React.FC = () => <Composition
   defaultProps={{
     title: 'AI Debate Arena', teamA: 'Team A', teamB: 'Team B',
     scenes: [{ sceneId: 'opening', kind: 'opening', title: 'Arena opening', shotId: 'establishing-wide', durationMs: 10000 }],
-    assets: [], captionsEnabled: true, musicLevel: 0, preview: true
+    assets: [], captionsEnabled: true, musicLevel: 0, preview: true,
+    responseJudgeCards: [],
+    finalVerdict: {
+      status: 'pending', requiredJudgeCount: 5, judgeCount: 0, winner: null,
+      teamA: { name: 'Team A', score: null }, teamB: { name: 'Team B', score: null },
+      criteria: SCORE_RUBRIC.map((item) => ({ key: item.key, label: item.label, scoreA: null, scoreB: null })),
+      judges: []
+    }
   } as RendererInput}
   calculateMetadata={({ props }) => ({ durationInFrames: compositionDuration(props.scenes) })}
 />;
