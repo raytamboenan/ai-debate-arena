@@ -87,6 +87,7 @@ jobs:
           cp .env.example .env
           docker compose -f ../docker-compose.video-studio.yml config --quiet
       - name: Validate Render Blueprint YAML
-        run: ruby -e 'require "yaml"; YAML.load_file("../render.yaml", aliases: true)'
+        run: |
+          ruby -e 'require "yaml"; YAML.load_file("../render.yaml", aliases: true)'
       - name: Build API container image
         run: docker build -t ada-video-studio-api:ci .
