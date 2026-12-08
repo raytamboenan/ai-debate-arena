@@ -166,7 +166,18 @@
       return '<option value="' + shot + '"' + (selected === shot ? ' selected' : '') + '>' + escapeHTML(shotLabel(shot)) + '</option>';
     }).join('');
   }
-  function sceneAvailability(scene, match) {
+  function sceneAvailability(scene, match, project) {
+    if (scene.kind === 'listener') {
+      const team = scene.speakerTeam || 'B';
+      const avatarId = project.config.avatarAssignments[team];
+      const expression = sceneOverride(project, scene).reaction || scene.reaction || 'attentive';
+      const uploaded = (project.listenerReactionAssets || []).some(function (asset) {
+        return asset.team === team && asset.avatarId === avatarId && asset.expression === expression;
+      });
+      return uploaded
+        ? '<span class="studio-tag studio-tag-neutral">Reaction ready</span>'
+        : '<span class="studio-tag studio-tag-amber">Reaction clip needed</span>';
+    }
     if (scene.kind === 'judge-reveal') {
       const sourceTurn = (match.turns || []).find(function (item) { return item.id === scene.sourceTurnId; });
       const judges = sourceTurn && sourceTurn.judgeEvaluations && Array.isArray(sourceTurn.judgeEvaluations.judges)
@@ -187,7 +198,7 @@
       return '<button type="button" class="studio-scene-row' + (active ? ' is-active' : '') + '" data-studio-action="select-scene" data-scene-id="' + escapeHTML(scene.sceneId) + '" aria-pressed="' + active + '">' +
         '<span class="studio-scene-index">' + String(index + 1).padStart(2, '0') + '</span>' +
         '<span class="studio-scene-copy"><strong>' + escapeHTML(scene.title) + '</strong><small>' + escapeHTML(shotLabel(shot)) + ' · ' + (scene.durationMs / 1000).toFixed(1) + 's</small></span>' +
-        sceneAvailability(scene, match) + '</button>';
+        sceneAvailability(scene, match, project) + '</button>';
     }).join('');
   }
   function renderAvatarCard(project, avatar) {
@@ -214,7 +225,12 @@
     const avatar = avatarForTeam(project, team);
     const isJudge = scene.kind === 'judge-reveal';
     const isVerdict = scene.kind === 'verdict';
-    const label = isJudge ? 'RESPONSE EVALUATION' : isVerdict ? 'FINAL VERDICT' : scene.kind === 'opening' || scene.kind === 'closing' ? 'AI DEBATE ARENA' : 'LIVE DEBATE';
+    const isListener = scene.kind === 'listener';
+    const reaction = override.reaction || scene.reaction || 'attentive';
+    const reactionUploaded = (project.listenerReactionAssets || []).some(function (item) {
+      return item.team === team && item.avatarId === project.config.avatarAssignments[team] && item.expression === reaction;
+    });
+    const label = isJudge ? 'RESPONSE EVALUATION' : isVerdict ? 'FINAL VERDICT' : isListener ? 'LISTENER REACTION' : scene.kind === 'opening' || scene.kind === 'closing' ? 'AI DEBATE ARENA' : 'LIVE DEBATE';
     let content = '';
     if (isJudge) {
       const sourceTurn = match.turns.find(function (item) { return item.id === scene.sourceTurnId; });
@@ -233,6 +249,9 @@
       const scoreA = getFinalScore(match, 'A');
       const scoreB = getFinalScore(match, 'B');
       content = '<div class="studio-preview-verdict"><span>FINAL RESULT</span><div><strong>' + escapeHTML(match.teamA.name) + '</strong><b>' + (scoreA == null ? '—' : scoreA.toFixed(1)) + '</b></div><div><strong>' + escapeHTML(match.teamB.name) + '</strong><b>' + (scoreB == null ? '—' : scoreB.toFixed(1)) + '</b></div></div>';
+    } else if (isListener) {
+      content = '<div class="studio-preview-listener"><span>TEAM ' + team + ' · ' + escapeHTML(reaction.toUpperCase()) + '</span><strong>' + escapeHTML(avatar ? avatar.name : 'Avatar not assigned') + '</strong><small>' +
+        (reactionUploaded ? 'Reaction clip uploaded' : 'Reaction clip required for final render') + '</small></div>';
     } else if (scene.kind === 'opening' || scene.kind === 'closing' || scene.kind === 'transition') {
       content = '<div class="studio-preview-title"><span>MODERATOR · VOICE ONLY</span><strong>' + escapeHTML(scene.title) + '</strong><small>No moderator avatar</small></div>';
     } else {
@@ -252,12 +271,27 @@
     const framing = override.framing || 'center';
     const transition = override.transition || scene.transition;
     const captions = override.captions !== false;
+    const cameraMotion = override.cameraMotion || scene.cameraMotion || 'push-in';
+    const reaction = override.reaction || scene.reaction || 'attentive';
+    const cameraOptions = [
+      ['static', 'Static'], ['push-in', 'Slow push-in'], ['pull-out', 'Slow pull-out'],
+      ['pan-left', 'Pan left'], ['pan-right', 'Pan right']
+    ].map(function (item) {
+      return '<option value="' + item[0] + '"' + (cameraMotion === item[0] ? ' selected' : '') + '>' + item[1] + '</option>';
+    }).join('');
+    const reactionOptions = [
+      ['attentive', 'Attentive'], ['thinking', 'Thinking'], ['skeptical', 'Skeptical'], ['confident', 'Confident']
+    ].map(function (item) {
+      return '<option value="' + item[0] + '"' + (reaction === item[0] ? ' selected' : '') + '>' + item[1] + '</option>';
+    }).join('');
     return '<div class="studio-editor-grid">' +
       '<label class="studio-field"><span>CAMERA / SHOT</span><select data-scene-setting="shotId">' + shotOptions(shot) + '</select></label>' +
       '<label class="studio-field"><span>FRAMING</span><select data-scene-setting="framing"><option value="center"' + (framing === 'center' ? ' selected' : '') + '>Center</option><option value="left"' + (framing === 'left' ? ' selected' : '') + '>Left bias</option><option value="right"' + (framing === 'right' ? ' selected' : '') + '>Right bias</option><option value="wide"' + (framing === 'wide' ? ' selected' : '') + '>Wide crop</option></select></label>' +
+      '<label class="studio-field"><span>CAMERA MOTION</span><select data-scene-setting="cameraMotion">' + cameraOptions + '</select></label>' +
+      (scene.kind === 'listener' ? '<label class="studio-field"><span>LISTENER EXPRESSION</span><select data-scene-setting="reaction">' + reactionOptions + '</select></label>' : '') +
       '<label class="studio-field"><span>TRANSITION</span><select data-scene-setting="transition">' + transitionOptions(transition) + '</select></label>' +
       '<label class="studio-toggle"><input type="checkbox" data-scene-setting="captions"' + (captions ? ' checked' : '') + '><span>Show captions in this scene</span></label>' +
-      '<div class="studio-editor-note">Scene timing is generated automatically. Fine-grained trim controls will follow after the render engine is connected.</div>' +
+      '<div class="studio-editor-note">Camera movement and transitions are applied by the Remotion renderer. Scene timing remains separate from the source debate.</div>' +
       '<button type="button" class="button button-primary" data-studio-action="save-scene">Save scene override</button></div>';
   }
     function mediaPayloadForScene(scene) {
@@ -270,9 +304,36 @@
     }
     return null;
   }
+  function renderListenerReactionControls(project, scene) {
+    const team = scene.speakerTeam || 'B';
+    const avatarId = project.config.avatarAssignments[team] || '';
+    const avatar = findAvatar(avatarId);
+    const override = sceneOverride(project, scene);
+    const expression = override.reaction || scene.reaction || 'attentive';
+    const uploaded = (project.listenerReactionAssets || []).some(function (item) {
+      return item.team === team && item.avatarId === avatarId && item.expression === expression;
+    });
+    const canUpload = Boolean(API && API.isReady() && project.backendProjectId && avatarId);
+    const status = !project.backendProjectId
+      ? 'Sync this project to the backend before uploading reaction footage.'
+      : !avatarId
+        ? 'Assign an avatar to Team ' + team + ' before uploading its reaction footage.'
+        : uploaded
+          ? 'A reusable ' + expression + ' clip is recorded for ' + (avatar ? avatar.name : 'the assigned avatar') + '. You can replace it by uploading another MP4.'
+          : 'Upload a short, silent MP4 reaction clip for ' + (avatar ? avatar.name : 'the assigned avatar') + '. This clip is reused for matching listener scenes.';
+    return '<div class="studio-media-generation studio-listener-upload">' +
+      '<div class="studio-media-generation-head"><strong>Listener reaction asset</strong><span>MP4 · SILENT</span></div>' +
+      '<p>' + escapeHTML(status) + '</p>' +
+      '<label class="studio-field"><span>REACTION CLIP</span><input type="file" accept="video/mp4,.mp4" data-listener-reaction-file data-scene-id="' + escapeHTML(scene.sceneId) + '"' + (canUpload ? '' : ' disabled') + '></label>' +
+      '<label class="studio-toggle"><input type="checkbox" data-listener-rights><span>I own this clip or have permission to use it commercially.</span></label>' +
+      '<small class="studio-upload-note">The clip must feature the currently assigned team avatar. Uploading stores the video in private project storage.</small>' +
+      '</div>';
+  }
+
   function renderMediaGenerationControls(project, scene) {
+    if (scene && scene.kind === 'listener') return renderListenerReactionControls(project, scene);
     const payload = mediaPayloadForScene(scene);
-    if (!payload) return '<div class="studio-media-generation"><strong>Media generation</strong><p>Select a speaker or moderator scene to prepare its voice and avatar assets.</p></div>';
+    if (!payload) return '<div class="studio-media-generation"><strong>Media generation</strong><p>Select a speaker, listener, or moderator scene to prepare its media assets.</p></div>';
     const quote = pendingMediaQuote && pendingMediaQuote.projectId === project.projectId &&
       pendingMediaQuote.sceneId === scene.sceneId ? pendingMediaQuote : null;
     const job = project.mediaJobs && project.mediaJobs[scene.sceneId] ? project.mediaJobs[scene.sceneId] : null;
@@ -309,6 +370,57 @@
       '<button type="button" class="button button-secondary button-full" data-studio-action="estimate-media" ' + (canEstimate ? '' : 'disabled') + '>Estimate generation cost</button>' +
       quoteMarkup + jobMarkup + '</div>';
   }
+  async function uploadListenerReaction(file, sceneId) {
+    const project = getProject();
+    const scene = project && project.scenePlan.find(function (item) { return item.sceneId === sceneId; });
+    if (!project || !scene || scene.kind !== 'listener' || !file) return;
+    const rights = $('.studio-listener-upload [data-listener-rights]');
+    if (!rights || !rights.checked) {
+      notify('Konfirmasi hak penggunaan clip sebelum upload.');
+      return;
+    }
+    if (file.type !== 'video/mp4' && !/\.mp4$/i.test(file.name)) {
+      notify('Gunakan file video MP4 untuk reaction clip.');
+      return;
+    }
+    if (!project.backendProjectId || !API || !API.isReady()) {
+      notify('Sinkronkan project dan hubungkan backend terlebih dahulu.');
+      return;
+    }
+    const team = scene.speakerTeam || 'B';
+    const avatarId = project.config.avatarAssignments[team] || '';
+    if (!avatarId) {
+      notify('Tetapkan avatar Team ' + team + ' sebelum mengunggah reaction clip.');
+      return;
+    }
+    const expression = sceneOverride(project, scene).reaction || scene.reaction || 'attentive';
+    try {
+      notify('Mengunggah listener reaction clip ke private storage…');
+      const result = await API.uploadAsset(project.backendProjectId, file, 'listener_reaction', undefined, {
+        team: team,
+        avatarId: avatarId,
+        expression: expression,
+        rightsConfirmed: true
+      });
+      updateProject(function (item) {
+        item.listenerReactionAssets = Array.isArray(item.listenerReactionAssets) ? item.listenerReactionAssets : [];
+        item.listenerReactionAssets = item.listenerReactionAssets.filter(function (asset) {
+          return !(asset.team === team && asset.avatarId === avatarId && asset.expression === expression);
+        });
+        item.listenerReactionAssets.push({
+          assetId: result.assetId,
+          team: team,
+          avatarId: avatarId,
+          expression: expression
+        });
+      });
+      render();
+      notify('Listener reaction clip berhasil diunggah dan siap dipakai ulang.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Listener reaction upload gagal.');
+    }
+  }
+
   async function previewVoice(voiceId) {
     if (!API || !API.isReady()) { notify('Hubungkan backend dan identity provider untuk mencoba suara.'); return; }
     try {
@@ -659,6 +771,12 @@ function renderProject(project, match) {
 
   function handleChange(event) {
     const target = event.target;
+    if (target.matches('[data-listener-reaction-file]')) {
+      const file = target.files && target.files[0];
+      const sceneId = target.getAttribute('data-scene-id');
+      if (file && sceneId) void uploadListenerReaction(file, sceneId);
+      return;
+    }
     if (target.id === 'studio-match-select') {
       activeMatchId = target.value;
       activeProjectId = null;
