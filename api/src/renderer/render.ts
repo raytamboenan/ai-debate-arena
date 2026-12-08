@@ -6,10 +6,12 @@ import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { buildCaptionCues, toSrt } from './captions.js';
 import { validateRenderInput, validateRenderedFile } from './quality.js';
 import { compositionDuration } from './timeline.js';
-import type { RendererAsset, RendererInput } from './types.js';
+import type { ListenerReactionAsset, RendererAsset, RendererInput } from './types.js';
+import { buildSceneTimeline } from './timeline.js';
 
-export type RenderRequest = Omit<RendererInput, 'assets'> & {
+export type RenderRequest = Omit<RendererInput, 'assets' | 'listenerReactions'> & {
   assets: Array<RendererAsset & { audioSourcePath: string; videoSourcePath?: string }>;
+  listenerReactions: Array<Omit<ListenerReactionAsset, 'videoPath'> & { videoSourcePath: string }>;
   outputDirectory: string;
 };
 
@@ -40,15 +42,29 @@ export async function renderToMp4(
       });
     }
 
+    const listenerReactions: ListenerReactionAsset[] = [];
+    for (let index = 0; index < request.listenerReactions.length; index += 1) {
+      const reaction = request.listenerReactions[index]!;
+      const videoName = 'listener-' + index + '.mp4';
+      await cp(reaction.videoSourcePath, path.join(publicDir, videoName));
+      listenerReactions.push({
+        team: reaction.team, avatarId: reaction.avatarId, expression: reaction.expression,
+        videoPath: videoName, durationMs: reaction.durationMs
+      });
+    }
+
     const scenes = request.scenes;
     const inputProps: RendererInput = {
       title: request.title, teamA: request.teamA, teamB: request.teamB,
-      scenes, assets, captionsEnabled: request.captionsEnabled,
+      avatarAssignments: request.avatarAssignments,
+      scenes, assets, listenerReactions, captionsEnabled: request.captionsEnabled,
       musicLevel: request.musicLevel, preview: request.preview,
       responseJudgeCards: request.responseJudgeCards,
       finalVerdict: request.finalVerdict
     };
-    validateRenderInput({ scenes, assets, preview: request.preview });
+    validateRenderInput({
+      scenes, assets, listenerReactions, avatarAssignments: request.avatarAssignments, preview: request.preview
+    });
     const entryPoint = path.resolve(process.cwd(), 'src/renderer/index.tsx');
     const serveUrl = await bundle({ entryPoint, publicDir, webpackOverride: (config) => config });
     const composition = await selectComposition({
@@ -68,13 +84,12 @@ export async function renderToMp4(
       onProgress: async ({ progress }) => onProgress(Math.max(0, Math.min(95, Math.round(progress * 95))))
     });
     const srtPath = path.join(request.outputDirectory, 'captions.srt');
-    let cursor = 0;
-    const cues = request.scenes.flatMap((scene) => {
+    const sceneTimings = buildSceneTimeline(request.scenes);
+    const cues = request.scenes.flatMap((scene, index) => {
       const asset = assets.find((item) => scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing'
         ? item.role === 'moderator' && item.moderatorScript === (scene.moderatorScript || scene.kind)
         : scene.kind === 'speaker' && item.role === scene.speakerTeam && item.turnId === scene.sourceTurnId);
-      const offset = cursor;
-      cursor += Math.max(1, Math.ceil(scene.durationMs * 30 / 1000));
+      const offset = sceneTimings[index]?.fromFrame || 0;
       return asset ? buildCaptionCues(asset.alignment).map((cue) => ({ ...cue, startFrame: cue.startFrame + offset })) : [];
     });
     await writeFile(srtPath, toSrt(cues), 'utf8');

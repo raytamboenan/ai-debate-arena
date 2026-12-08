@@ -189,3 +189,15 @@
   .studio-media-generation-head{align-items:flex-start;flex-direction:column}
   .studio-voice-preview{width:100%}
 }
+
+
+/* Phase 5 · listener reaction upload and cinematic controls */
+.studio-listener-upload input[type=file]{width:100%;padding:9px;border:1px dashed #cbd4e4;border-radius:8px;background:#fff;color:#5c6b84;font-size:8px}
+.studio-listener-upload .studio-toggle{align-items:flex-start;margin-top:10px;line-height:1.5}
+.studio-listener-upload .studio-toggle input{flex:none;margin-top:1px}
+.studio-upload-note{display:block;margin-top:8px;color:#8290a5;font-size:7px;line-height:1.55}
+.studio-preview-listener{display:flex;flex-direction:column;align-items:center;gap:7px;max-width:100%}
+.studio-preview-listener>span{font:7px var(--mono);letter-spacing:.12em;color:#91e5ed}
+.studio-preview-listener strong{font-size:clamp(14px,2vw,22px);letter-spacing:-.04em;color:#fff}
+.studio-preview-listener small{font-size:7px;color:#c1cbe1}
+.studio-editor-grid .studio-field input[type=file]{width:100%;padding:8px;border:1px solid #dce2ed;border-radius:8px;background:#fff;font-size:8px}

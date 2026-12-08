@@ -8,13 +8,13 @@ import type { PrivateObjectStorage } from '../storage.js';
 import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
 import { renderToMp4 } from '../renderer/render.js';
 import { normalizeScenes } from '../renderer/timeline.js';
-import type { RendererAsset, RendererScene } from '../renderer/types.js';
+import type { ListenerReactionExpression, RendererAsset, RendererScene } from '../renderer/types.js';
 import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
 import { sha256Json } from '../hash.js';
 import { buildEvaluationContext } from './evaluations.js';
 import type { MatchSnapshotInput } from '../schemas.js';
 
-type AssetRow = { asset_id: string; kind: string; object_key: string; content_type: string; metadata: Record<string, unknown> };
+type AssetRow = { asset_id: string; kind: string; object_key: string; content_type: string; metadata: Record<string, unknown>; sha256?: string | null };
 type ProjectSnapshotTurn = {
   id: string;
   round?: number;
@@ -69,8 +69,9 @@ export class VideoRenderService {
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
     const assets = await this.loadAssets(ownerId, projectId);
     const judging = await this.loadJudgeData(ownerId, project);
-    this.preflight(scenes, assets, type === 'preview');
-    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config, judging });
+    const avatarAssignments = this.avatarAssignments(project.config);
+    this.preflight(scenes, assets, type === 'preview', avatarAssignments);
+    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
     const client = await this.pool.connect();
     let jobId: string;
     let isNew = false;
@@ -114,7 +115,7 @@ export class VideoRenderService {
 
   private async loadAssets(ownerId: string, projectId: string): Promise<AssetRow[]> {
     const result = await this.pool.query<AssetRow>(
-      "SELECT asset_id,kind,object_key,content_type,metadata FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video') ORDER BY created_at ASC",
+      "SELECT asset_id,kind,object_key,content_type,metadata,sha256 FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video','listener_reaction') ORDER BY created_at DESC",
       [projectId, ownerId]
     );
     return result.rows;
@@ -183,9 +184,42 @@ export class VideoRenderService {
     };
   }
 
-  private preflight(scenes: RendererScene[], rows: AssetRow[], preview = false) {
+  private avatarAssignments(config: Record<string, unknown>): { A: string; B: string } {
+    const value = config.avatarAssignments;
+    const assignments = value && typeof value === 'object' && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
+    return {
+      A: typeof assignments.A === 'string' ? assignments.A : '',
+      B: typeof assignments.B === 'string' ? assignments.B : ''
+    };
+  }
+
+  private preflight(
+    scenes: RendererScene[],
+    rows: AssetRow[],
+    preview = false,
+    avatarAssignments: { A: string; B: string } = { A: '', B: '' }
+  ) {
     if (!scenes.length) throw Object.assign(new Error('Project has no scenes to render.'), { statusCode: 409, code: 'RENDER_TIMELINE_EMPTY' });
     for (const scene of scenes) {
+      if (scene.kind === 'listener') {
+        const team = scene.speakerTeam;
+        const avatarId = team ? avatarAssignments[team] : '';
+        const expression = scene.reaction || 'attentive';
+        const reaction = rows.find((row) =>
+          row.kind === 'listener_reaction' &&
+          row.metadata.team === team &&
+          row.metadata.avatarId === avatarId &&
+          row.metadata.expression === expression
+        );
+        if (!preview && (!team || !avatarId || !reaction)) {
+          throw Object.assign(new Error('Listener scene ' + scene.sceneId + ' is missing a rights-confirmed reaction clip for its assigned avatar and expression.'), {
+            statusCode: 409,
+            code: 'LISTENER_REACTION_MISSING'
+          });
+        }
+      }
       if (scene.kind === 'speaker') {
         const turnId = scene.sourceTurnId;
         const audio = rows.find((row) => row.kind === 'voice_audio' && row.metadata.role === scene.speakerTeam && row.metadata.turnId === turnId);
@@ -215,7 +249,8 @@ export class VideoRenderService {
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, preview);
     const rows = await this.loadAssets(ownerId, projectId);
     const judging = await this.loadJudgeData(ownerId, project);
-    this.preflight(scenes, rows, preview);
+    const avatarAssignments = this.avatarAssignments(project.config);
+    this.preflight(scenes, rows, preview, avatarAssignments);
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
       const audioRows = rows.filter((row) => row.kind === 'voice_audio');
@@ -244,6 +279,31 @@ export class VideoRenderService {
           lipSyncStatus: video?.metadata.lipSyncStatus === 'verified' ? 'verified' : 'unverified'
         });
       }
+      const listenerReactions: Array<{
+        team: 'A' | 'B';
+        avatarId: string;
+        expression: ListenerReactionExpression;
+        videoSourcePath: string;
+        durationMs: number;
+      }> = [];
+      for (const reaction of rows.filter((row) => row.kind === 'listener_reaction')) {
+        const team = reaction.metadata.team;
+        const expression = reaction.metadata.expression;
+        const avatarId = reaction.metadata.avatarId;
+        if ((team !== 'A' && team !== 'B') ||
+            (expression !== 'attentive' && expression !== 'thinking' && expression !== 'skeptical' && expression !== 'confident') ||
+            typeof avatarId !== 'string' || !avatarId) continue;
+        if (avatarAssignments[team] !== avatarId) continue;
+        const videoSourcePath = path.join(temporary, reaction.asset_id + '-listener.mp4');
+        await writeFile(videoSourcePath, await this.storage.getObject(reaction.object_key));
+        listenerReactions.push({
+          team,
+          avatarId,
+          expression,
+          videoSourcePath,
+          durationMs: Number(reaction.metadata.durationMs || 0)
+        });
+      }
       await this.pool.query("UPDATE render_jobs SET status='running',stage='composing',progress=5,started_at=COALESCE(started_at,NOW()),attempt_count=attempt_count+1,updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
       const config = project.config as Record<string, unknown>;
       const captions = (config.captions || {}) as { enabled?: boolean };
@@ -253,7 +313,10 @@ export class VideoRenderService {
         title: project.snapshot.topic,
         teamA: project.snapshot.teamA.name,
         teamB: project.snapshot.teamB.name,
-        scenes, assets: rendererAssets,
+        scenes, assets: rendererAssets, listenerReactions: listenerReactions.map((item) => ({
+          team: item.team, avatarId: item.avatarId, expression: item.expression,
+          videoSourcePath: item.videoSourcePath, durationMs: item.durationMs
+        })), avatarAssignments,
         captionsEnabled: captions.enabled !== false,
         musicLevel: Number(music.level || 0),
         preview,

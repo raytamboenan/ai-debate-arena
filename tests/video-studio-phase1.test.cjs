@@ -97,6 +97,9 @@ test('scene planner marks response-level judge cards as not configured', () => {
   assert.ok(scenes.some((scene) => scene.kind === 'opening'));
   assert.ok(scenes.some((scene) => scene.kind === 'verdict'));
   assert.ok(scenes.some((scene) => scene.kind === 'closing'));
+  const listenerScenes = scenes.filter((scene) => scene.kind === 'listener');
+  assert.equal(listenerScenes.length, 2);
+  assert.ok(listenerScenes.every((scene) => scene.reaction === 'attentive'));
 });
 
 test('Studio renders a local project draft without a backend or media upload', () => {
@@ -123,6 +126,38 @@ test('Studio renders a local project draft without a backend or media upload', (
   assert.match(app.rootElement.innerHTML, /Render final video/);
   assert.match(app.rootElement.innerHTML, /LAYOUT MOCKUP/);
   assert.equal(JSON.stringify(saved).includes('Team A opening response.'), false);
+});
+
+test('Studio exposes reaction upload, expression, and camera controls for listener scenes', () => {
+  const match = createMatch();
+  const app = bootStudio(match);
+  app.window.ADAVideoStudio.render();
+  const createButton = {
+    getAttribute(name) { return name === 'data-studio-action' ? 'create-project' : null; }
+  };
+  app.listeners.click({
+    target: { closest(selector) { return selector === '[data-studio-action]' ? createButton : null; } }
+  });
+
+  const saved = JSON.parse(app.window.localStorage.getItem('ai-debate-video-projects-v1'));
+  const listener = saved.projects[0].scenePlan.find((scene) => scene.kind === 'listener');
+  assert.ok(listener);
+  const selectButton = {
+    getAttribute(name) {
+      if (name === 'data-studio-action') return 'select-scene';
+      if (name === 'data-scene-id') return listener.sceneId;
+      return null;
+    }
+  };
+  app.listeners.click({
+    target: { closest(selector) { return selector === '[data-studio-action]' ? selectButton : null; } }
+  });
+
+  assert.match(app.rootElement.innerHTML, /Listener reaction asset/);
+  assert.match(app.rootElement.innerHTML, /LISTENER EXPRESSION/);
+  assert.match(app.rootElement.innerHTML, /CAMERA MOTION/);
+  assert.match(app.rootElement.innerHTML, /data-listener-reaction-file/);
+  assert.match(app.rootElement.innerHTML, /permission to use it commercially/);
 });
 
 test('API client remains offline until a backend URL is configured', async () => {

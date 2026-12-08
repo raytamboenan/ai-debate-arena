@@ -327,11 +327,22 @@ export class StudioService {
     if (input.sizeBytes > config.maxUploadBytes) {
       throw new AppError(413, 'UPLOAD_TOO_LARGE', 'The file exceeds the configured upload size limit.');
     }
-    const project = await this.pool.query(
-      "SELECT project_id FROM video_projects WHERE project_id = $1 AND owner_id = $2 AND status = 'draft'",
+    const project = await this.pool.query<{ project_id: string; config: Record<string, unknown> }>(
+      "SELECT project_id, config FROM video_projects WHERE project_id = $1 AND owner_id = $2 AND status = 'draft'",
       [projectId, ownerId]
     );
-    if (!project.rowCount) throw new AppError(404, 'DRAFT_PROJECT_NOT_FOUND', 'Editable video project not found.');
+    const projectRow = project.rows[0];
+    if (!projectRow) throw new AppError(404, 'DRAFT_PROJECT_NOT_FOUND', 'Editable video project not found.');
+    if (input.kind === 'listener_reaction') {
+      const metadata = input.metadata;
+      const assignments = projectRow.config.avatarAssignments;
+      const assignedAvatar = assignments && typeof assignments === 'object' && !Array.isArray(assignments)
+        ? (assignments as Record<string, unknown>)[metadata!.team]
+        : null;
+      if (assignedAvatar !== metadata!.avatarId) {
+        throw new AppError(409, 'LISTENER_AVATAR_ASSIGNMENT_MISMATCH', 'Upload a reaction clip for the avatar currently assigned to this team.');
+      }
+    }
 
     const assetId = randomUUID();
     const safeFilename = input.filename.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'asset';
@@ -340,9 +351,9 @@ export class StudioService {
 
     await this.pool.query(
       `INSERT INTO media_assets
-        (asset_id, project_id, owner_id, kind, status, object_key, original_filename, content_type, size_bytes, sha256)
-       VALUES ($1, $2, $3, $4, 'pending_upload', $5, $6, $7, $8, $9)`,
-      [assetId, projectId, ownerId, input.kind, objectKey, safeFilename, input.contentType, input.sizeBytes, input.sha256 || null]
+        (asset_id, project_id, owner_id, kind, status, object_key, original_filename, content_type, size_bytes, sha256, metadata)
+       VALUES ($1, $2, $3, $4, 'pending_upload', $5, $6, $7, $8, $9, $10::jsonb)`,
+      [assetId, projectId, ownerId, input.kind, objectKey, safeFilename, input.contentType, input.sizeBytes, input.sha256 || null, JSON.stringify(input.metadata || {})]
     );
 
     try {

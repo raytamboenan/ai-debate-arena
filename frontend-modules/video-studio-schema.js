@@ -49,7 +49,7 @@
     });
     let cursor = 0;
 
-    function add(kind, title, shotId, team, turnId, durationMs, note, availability) {
+    function add(kind, title, shotId, team, turnId, durationMs, note, availability, reaction) {
       scenes.push({
         sceneId: makeId('scene'),
         kind: kind,
@@ -62,7 +62,8 @@
         durationMs: durationMs,
         transition: 'cross-dissolve',
         note: note || '',
-        availability: availability || 'planned'
+        availability: availability || 'planned',
+        reaction: reaction || null
       });
       cursor += durationMs;
     }
@@ -77,7 +78,7 @@
       add('speaker', 'Response ' + (index + 1) + ' · Team ' + team, shot, team, turnId, 9000,
         'Exact response text is read-only in the Video Studio.', 'layout-only');
       add('listener', 'Listener reaction · Team ' + (team === 'A' ? 'B' : 'A'), 'listener-reaction',
-        team === 'A' ? 'B' : 'A', turnId, 3500, 'Reaction shot placeholder.', 'layout-only');
+        team === 'A' ? 'B' : 'A', turnId, 3500, 'Reusable reaction clip for the assigned listener avatar.', 'listener-asset-needed', 'attentive');
       add('judge-reveal', 'Five-judge response panel · Turn ' + (index + 1), 'judge-reveal',
         team, turnId, 4500, 'Response-level judge evaluations are not connected in Phase 1.', 'not-configured');
       if (index < completedTurns.length - 1) {

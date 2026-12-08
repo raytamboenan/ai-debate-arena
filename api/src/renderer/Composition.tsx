@@ -1,9 +1,13 @@
 import React from 'react';
-import { Audio, Composition, OffthreadVideo, Sequence, AbsoluteFill, interpolate, staticFile, useCurrentFrame } from 'remotion';
-import type { RendererAsset, RendererInput, RendererScene } from './types.js';
+import {
+  Audio, Composition, Loop, OffthreadVideo, Sequence, AbsoluteFill,
+  interpolate, staticFile, useCurrentFrame
+} from 'remotion';
+import type { ListenerReactionAsset, RendererAsset, RendererInput, RendererScene } from './types.js';
 import { buildCaptionCues } from './captions.js';
+import { cameraPresentation, cameraTransform } from './camera.js';
 import { SCORE_RUBRIC } from './judging.js';
-import { FPS, WIDTH, HEIGHT, compositionDuration } from './timeline.js';
+import { FPS, WIDTH, HEIGHT, buildSceneTimeline, compositionDuration } from './timeline.js';
 
 const background = 'linear-gradient(140deg,#080e1d 0%,#101d36 55%,#17243a 100%)';
 const panel = {
@@ -13,6 +17,21 @@ const panel = {
   padding: '22px 24px',
   minWidth: 0
 } as const;
+
+function teamName(input: RendererInput, team: 'A' | 'B'): string {
+  return team === 'A' ? input.teamA : input.teamB;
+}
+
+function reactionFor(
+  input: RendererInput,
+  team: 'A' | 'B',
+  expression: ListenerReactionAsset['expression']
+): ListenerReactionAsset | undefined {
+  const avatarId = input.avatarAssignments[team];
+  return input.listenerReactions.find((item) =>
+    item.team === team && item.avatarId === avatarId && item.expression === expression
+  );
+}
 
 const ResponseJudgeReveal: React.FC<{ input: RendererInput; scene: RendererScene }> = ({ input, scene }) => {
   const card = input.responseJudgeCards.find((item) => item.turnId === scene.sourceTurnId);
@@ -160,56 +179,175 @@ const FinalVerdictReveal: React.FC<{ input: RendererInput }> = ({ input }) => {
   </AbsoluteFill>;
 };
 
-const SceneFrame: React.FC<{ input: RendererInput; scene: RendererScene; asset?: RendererAsset }> = ({ input, scene, asset }) => {
+const SceneFrame: React.FC<{
+  input: RendererInput;
+  scene: RendererScene;
+  asset?: RendererAsset;
+  listenerReaction?: ListenerReactionAsset;
+  transitionInFrames: number;
+  transitionOutFrames: number;
+}> = ({ input, scene, asset, listenerReaction, transitionInFrames, transitionOutFrames }) => {
   const frame = useCurrentFrame();
-  const fade = interpolate(frame, [0, 12], [0, 1], { extrapolateRight: 'clamp' });
+  const durationInFrames = Math.max(1, Math.ceil(scene.durationMs * FPS / 1000));
+  const fadeIn = transitionInFrames > 0
+    ? interpolate(frame, [0, transitionInFrames], [0, 1], { extrapolateRight: 'clamp' })
+    : 1;
+  const fadeOut = transitionOutFrames > 0
+    ? interpolate(frame, [durationInFrames - transitionOutFrames, durationInFrames], [1, 0], { extrapolateLeft: 'clamp' })
+    : 1;
+  const sceneOpacity = Math.min(fadeIn, fadeOut);
+  const audioVolume = (localFrame: number) => {
+    const incoming = transitionInFrames > 0 ? Math.min(1, Math.max(0, localFrame / transitionInFrames)) : 1;
+    const outgoing = transitionOutFrames > 0
+      ? Math.min(1, Math.max(0, (durationInFrames - localFrame) / transitionOutFrames))
+      : 1;
+    return Math.min(incoming, outgoing);
+  };
+
   if (scene.kind === 'judge-reveal') {
-    return <AbsoluteFill style={{ opacity: fade }}>
+    return <AbsoluteFill style={{ opacity: sceneOpacity }}>
       <ResponseJudgeReveal input={input} scene={scene} />
     </AbsoluteFill>;
   }
   if (scene.kind === 'verdict') {
-    return <AbsoluteFill style={{ opacity: fade }}>
+    return <AbsoluteFill style={{ opacity: sceneOpacity }}>
       <FinalVerdictReveal input={input} />
     </AbsoluteFill>;
   }
-  const activeTeam = scene.speakerTeam === 'A' ? input.teamA : scene.speakerTeam === 'B' ? input.teamB : 'AI DEBATE ARENA';
-  const isSpeaker = scene.kind === 'speaker' || scene.kind === 'listener';
-  const cues = asset && input.captionsEnabled && (scene.kind === 'speaker' || scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') ? buildCaptionCues(asset.alignment) : [];
-  return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', opacity: fade }}>
-    {asset?.videoPath && isSpeaker
-      ? <OffthreadVideo src={staticFile(asset.videoPath)} muted style={{ position: 'absolute', width: '100%', height: '100%', objectFit: 'cover', opacity: 0.88 }} />
+
+  const activeTeam = scene.speakerTeam || 'A';
+  const activeTeamName = teamName(input, activeTeam);
+  const presentation = cameraPresentation(scene);
+  const transform = cameraTransform(frame, durationInFrames, scene.cameraMotion, presentation.baseScale);
+  const videoStyle: React.CSSProperties = {
+    position: 'absolute',
+    inset: 0,
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    objectPosition: presentation.objectPosition,
+    transform,
+    transformOrigin: 'center center'
+  };
+  const captionsAllowed = scene.kind === 'speaker' && input.captionsEnabled;
+  const cues = asset && captionsAllowed ? buildCaptionCues(asset.alignment) : [];
+  const hasSpeakerVideo = scene.kind === 'speaker' && asset?.videoPath;
+  const isNarration = scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing';
+
+  if (scene.kind === 'listener') {
+    const listenerTeam = scene.speakerTeam || 'B';
+    const expression = scene.reaction || 'attentive';
+    return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', opacity: sceneOpacity }}>
+      {listenerReaction?.videoPath
+        ? <Loop durationInFrames={durationInFrames}>
+            <OffthreadVideo src={staticFile(listenerReaction.videoPath)} muted style={videoStyle} />
+          </Loop>
+        : <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', background: 'radial-gradient(circle at 50% 38%,#263d61 0%,#101a2d 52%,#080e1d 100%)' }}>
+            <div style={{ textAlign: 'center', padding: 60 }}>
+              <div style={{ color: '#f2c47b', fontSize: 20, letterSpacing: 5 }}>REACTION CLIP REQUIRED</div>
+              <div style={{ fontSize: 52, fontWeight: 800, marginTop: 18 }}>{teamName(input, listenerTeam)}</div>
+              <div style={{ color: '#b9c8df', fontSize: 23, marginTop: 12 }}>Upload an approved {expression} reaction clip for the assigned avatar</div>
+            </div>
+          </AbsoluteFill>}
+      <AbsoluteFill style={{ background: 'linear-gradient(90deg,rgba(4,8,18,.64),rgba(4,8,18,.05) 65%,rgba(4,8,18,.3))' }} />
+      <div style={{ position: 'absolute', left: 104, top: 78, color: '#9db8e8', fontSize: 23, letterSpacing: 6 }}>AI DEBATE ARENA · LISTENER CUTAWAY</div>
+      <div style={{ position: 'absolute', left: 104, bottom: 92 }}>
+        <div style={{ fontSize: 20, color: '#9db8e8', letterSpacing: 4 }}>TEAM {listenerTeam} · {expression.toUpperCase()}</div>
+        <div style={{ fontSize: 48, fontWeight: 800, marginTop: 10 }}>{teamName(input, listenerTeam)}</div>
+        <div style={{ color: '#d1dced', fontSize: 20, marginTop: 8 }}>Listening to the opposing argument</div>
+      </div>
+    </AbsoluteFill>;
+  }
+
+  if (scene.kind === 'speaker' && scene.shotId === 'two-shot') {
+    const otherTeam: 'A' | 'B' = activeTeam === 'A' ? 'B' : 'A';
+    return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', opacity: sceneOpacity }}>
+      <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+        <div style={{ position: 'relative', overflow: 'hidden', background: '#101d36' }}>
+          {asset?.videoPath ? <OffthreadVideo src={staticFile(asset.videoPath)} muted style={videoStyle} /> : null}
+          <div style={{ position: 'absolute', left: 34, bottom: 36, fontSize: 26, fontWeight: 700 }}>{activeTeamName}</div>
+        </div>
+        <div style={{ position: 'relative', overflow: 'hidden', background: '#17243a' }}>
+          {listenerReaction?.videoPath
+            ? <Loop durationInFrames={durationInFrames}><OffthreadVideo src={staticFile(listenerReaction.videoPath)} muted style={videoStyle} /></Loop>
+            : <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#b9c8df', fontSize: 30 }}>{teamName(input, otherTeam)} · reaction pending</div>}
+          <div style={{ position: 'absolute', left: 34, bottom: 36, fontSize: 26, fontWeight: 700 }}>{teamName(input, otherTeam)}</div>
+        </div>
+      </div>
+      <div style={{ position: 'absolute', left: 88, top: 64, color: '#9db8e8', fontSize: 22, letterSpacing: 6 }}>AI DEBATE ARENA · TWO-SHOT</div>
+      {asset?.audioPath ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} /> : null}
+      {cues.map((cue, index) => <Sequence key={index} from={cue.startFrame} durationInFrames={cue.durationInFrames}>
+        <div style={{ position: 'absolute', bottom: 105, left: 180, right: 180, textAlign: 'center', fontSize: 38, fontWeight: 700, background: 'rgba(0,0,0,.68)', padding: '16px 26px', borderRadius: 14 }}>{cue.text}</div>
+      </Sequence>)}
+    </AbsoluteFill>;
+  }
+
+  return <AbsoluteFill style={{ background, color: '#fff', fontFamily: 'Arial, sans-serif', opacity: sceneOpacity }}>
+    {hasSpeakerVideo
+      ? <OffthreadVideo src={staticFile(asset!.videoPath!)} muted style={videoStyle} />
       : null}
-    <AbsoluteFill style={{ background: 'linear-gradient(90deg,rgba(4,8,18,.82),rgba(4,8,18,.18))' }} />
+    <AbsoluteFill style={{
+      background: scene.kind === 'speaker'
+        ? 'linear-gradient(90deg,rgba(4,8,18,.84),rgba(4,8,18,.16) 72%,rgba(4,8,18,.25))'
+        : 'linear-gradient(140deg,rgba(4,8,18,.88),rgba(16,29,54,.78))'
+    }} />
     {input.preview && scene.kind === 'speaker' && asset?.lipSyncStatus !== 'verified'
       ? <div style={{ position: 'absolute', top: 82, right: 112, zIndex: 10, padding: '12px 18px', borderRadius: 8, background: 'rgba(126, 77, 24, .92)', color: '#fff', fontSize: 20, letterSpacing: 2 }}>LIP-SYNC NOT VERIFIED · PREVIEW</div>
       : null}
     <div style={{ position: 'absolute', left: 112, top: 82, fontSize: 26, letterSpacing: 8, color: '#9db8e8' }}>AI DEBATE ARENA</div>
-    <div style={{ position: 'absolute', left: 112, top: 270, maxWidth: 1500 }}>
-      <div style={{ fontSize: 30, color: '#83a8e8', letterSpacing: 4, marginBottom: 26 }}>{scene.kind.toUpperCase().replaceAll('-', ' ')}</div>
-      <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.08 }}>{activeTeam}</div>
-      <div style={{ fontSize: 38, color: '#c5d1e4', marginTop: 24 }}>{input.title}</div>
-    </div>
-    {asset?.audioPath && (scene.kind === 'speaker' || scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') ? <Audio src={staticFile(asset.audioPath)} /> : null}
+    {scene.kind === 'speaker'
+      ? <div style={{ position: 'absolute', left: 112, bottom: 142, maxWidth: 900 }}>
+          <div style={{ fontSize: 25, color: '#83a8e8', letterSpacing: 5, marginBottom: 16 }}>TEAM {activeTeam} · {scene.title.toUpperCase()}</div>
+          <div style={{ fontSize: 66, fontWeight: 800, lineHeight: 1.04 }}>{activeTeamName}</div>
+          <div style={{ color: '#d0dced', fontSize: 24, marginTop: 15 }}>{input.title}</div>
+        </div>
+      : <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 100 }}>
+          <div style={{ color: '#83a8e8', fontSize: 24, letterSpacing: 7 }}>{isNarration ? 'MODERATOR · VOICE ONLY' : 'AI DEBATE ARENA'}</div>
+          <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.06, marginTop: 24 }}>{scene.title}</div>
+          <div style={{ color: '#c5d1e4', fontSize: 30, marginTop: 22 }}>{input.teamA} VS {input.teamB}</div>
+          {scene.kind === 'opening' ? <div style={{ color: '#9db8e8', fontSize: 22, marginTop: 30, letterSpacing: 4 }}>THE FLOOR IS OPEN</div> : null}
+        </div>}
+    {scene.shotId === 'argument-overlay'
+      ? <div style={{ position: 'absolute', right: 88, top: 230, width: 520, padding: 28, borderRadius: 16, border: '1px solid rgba(157,184,232,.42)', background: 'rgba(8,15,31,.86)' }}>
+          <div style={{ color: '#9db8e8', fontSize: 18, letterSpacing: 4 }}>KEY ARGUMENT</div>
+          <div style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.2, marginTop: 12 }}>{scene.overlayText || scene.title}</div>
+        </div>
+      : null}
+    {asset?.audioPath && (scene.kind === 'speaker' || isNarration)
+      ? <Audio src={staticFile(asset.audioPath)} volume={audioVolume} />
+      : null}
     {cues.map((cue, index) => <Sequence key={index} from={cue.startFrame} durationInFrames={cue.durationInFrames}>
-      <div style={{ position: 'absolute', bottom: 86, left: 180, right: 180, textAlign: 'center', fontSize: 42, lineHeight: 1.2, fontWeight: 700, textShadow: '0 3px 12px #000', background: 'rgba(0,0,0,.62)', padding: '18px 28px', borderRadius: 14 }}>{cue.text}</div>
+      <div style={{ position: 'absolute', bottom: 68, left: 180, right: 180, textAlign: 'center', fontSize: 40, lineHeight: 1.2, fontWeight: 700, textShadow: '0 3px 12px #000', background: 'rgba(0,0,0,.68)', padding: '18px 28px', borderRadius: 14 }}>{cue.text}</div>
     </Sequence>)}
-    <div style={{ position: 'absolute', bottom: 46, right: 76, fontSize: 22, color: '#9db8e8' }}>{input.teamA} VS {input.teamB}</div>
+    <div style={{ position: 'absolute', bottom: 36, right: 76, fontSize: 20, color: '#9db8e8' }}>{input.teamA} VS {input.teamB}</div>
   </AbsoluteFill>;
 };
 
 const DebateComposition: React.FC<RendererInput> = (input) => {
-  let cursor = 0;
+  const timeline = buildSceneTimeline(input.scenes);
   return <AbsoluteFill style={{ backgroundColor: '#080e1d' }}>
-    {input.scenes.map((scene) => {
-      const duration = Math.max(1, Math.ceil(scene.durationMs * FPS / 1000));
-      const from = cursor;
-      cursor += duration;
+    {input.scenes.map((scene, index) => {
+      const timing = timeline[index]!;
       const asset = input.assets.find((item) => scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing'
         ? item.role === 'moderator' && item.moderatorScript === (scene.moderatorScript || scene.kind)
-        : item.turnId === (scene.sourceTurnId || null) && item.role === scene.speakerTeam);
-      return <Sequence key={scene.sceneId} from={from} durationInFrames={duration}>
-        <SceneFrame input={input} scene={scene} asset={asset} />
+        : scene.kind === 'speaker' && item.turnId === (scene.sourceTurnId || null) && item.role === scene.speakerTeam);
+      const listenerTeam: 'A' | 'B' | null = scene.kind === 'listener'
+        ? scene.speakerTeam || null
+        : scene.kind === 'speaker' && scene.shotId === 'two-shot' && scene.speakerTeam
+          ? scene.speakerTeam === 'A' ? 'B' : 'A'
+          : null;
+      const listenerReaction = listenerTeam
+        ? reactionFor(input, listenerTeam, scene.reaction || 'attentive')
+        : undefined;
+      return <Sequence key={scene.sceneId} from={timing.fromFrame} durationInFrames={timing.durationInFrames}>
+        <SceneFrame
+          input={input}
+          scene={scene}
+          asset={asset}
+          listenerReaction={listenerReaction}
+          transitionInFrames={timing.transitionInFrames}
+          transitionOutFrames={timing.transitionOutFrames}
+        />
       </Sequence>;
     })}
   </AbsoluteFill>;
@@ -224,8 +362,9 @@ export const RemotionRoot: React.FC = () => <Composition
   height={HEIGHT}
   defaultProps={{
     title: 'AI Debate Arena', teamA: 'Team A', teamB: 'Team B',
+    avatarAssignments: { A: '', B: '' },
     scenes: [{ sceneId: 'opening', kind: 'opening', title: 'Arena opening', shotId: 'establishing-wide', durationMs: 10000 }],
-    assets: [], captionsEnabled: true, musicLevel: 0, preview: true,
+    assets: [], listenerReactions: [], captionsEnabled: true, musicLevel: 0, preview: true,
     responseJudgeCards: [],
     finalVerdict: {
       status: 'pending', requiredJudgeCount: 5, judgeCount: 0, winner: null,

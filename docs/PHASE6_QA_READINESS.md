@@ -6,7 +6,7 @@
 
 - Repository: `raytamboenan/ai-debate-arena`
 - Baseline branch: `main`
-- Baseline commit after Phase 6 QA PR merge: `bae6a10d5e119d3aa89b8d43727be903abf295ca`
+- Baseline commit after judge scorecard/verdict integration merged to main: `ba818325e77c7cab1ae5e9effa274cb827a6815e`
 - The existing Phase 1 frontend and Phase 2 API workflows were green on the baseline commit.
 - This baseline confirms automated build/test health only. It does not establish that real provider media generation or a complete production MP4 has been validated.
 
@@ -14,7 +14,7 @@
 
 1. Fixed a startup migration ordering bug: the migration flag is now initialized before legacy browser data is loaded. Without this, a legacy match could trigger a temporal-dead-zone error that was swallowed by the storage fallback, making the in-memory match list appear empty.
 2. Added regression tests for legacy localStorage migration and old JSON backup import/export.
-3. Changed preview scene selection to prefer opening, one representative speaker segment, judge reveal, and final verdict instead of accidentally selecting the listener placeholder.
+3. Changed preview scene selection to include opening, one representative speaker segment, listener reaction, judge reveal, and final verdict.
 4. Corrected lip-sync metadata propagation to read verification status from the avatar-video asset, where the media-generation service stores it.
 5. Final MP4 exports now fail closed unless every required speaker avatar clip has verified lip-sync. Preview renders may show unverified clips, but they carry an explicit on-screen disclosure.
 6. Added renderer tests for preview selection and final-render lip-sync gating.
@@ -24,6 +24,11 @@
 10. Connected the final verdict scene to the existing five match-level judges. Team averages and a winner are emitted only when exactly five judges are complete and every Team A/Team B rubric value is valid.
 11. Expanded the short preview to include the final verdict and added tests for partial, invalid, complete, and draw outcomes.
 12. Included judging data in render idempotency so changed scores do not reuse a render job keyed only by scene layout and visual settings.
+13. Added a reusable listener-reaction upload path for MP4 clips. Upload metadata binds each clip to Team A or B, the currently assigned avatar, an expression preset, and an explicit rights attestation. The API rejects mismatched avatar assignments.
+14. Extended the media asset kind constraint and added an index for listener-reaction lookup.
+15. Final rendering now requires a matching listener reaction clip for every listener scene; preview rendering may use a clearly labeled placeholder so the user can inspect the timeline before uploading clips.
+16. Added Remotion listener cutaways and split-screen two-shots, with reusable muted reaction clips keyed by team, avatar, and expression.
+17. Added camera presets, deterministic push-in/pull-out/pan motion, framing controls, argument overlays, and real overlapping cross-dissolve/fade-to-black scene timing. Caption offsets now use the same overlap-aware timeline.
 
 ## Automated QA coverage
 
@@ -40,7 +45,11 @@
 | Final-render lip-sync verification | Renderer unit test and preflight | API CI passed |
 | Response-level five-judge score card | Judge data normalization, response-hash freshness, and Remotion reveal | API CI passed |
 | Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | API CI passed |
-| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | API CI passed |
+| Preview verdict reveal | Opening + speaker + listener + response judge + final verdict scene selection | API CI passed |
+| Listener reaction upload contract | MP4 allowlist, rights attestation, expression enum, team/avatar metadata | API CI passed |
+| Final listener reaction preflight | Every final listener scene resolves to its assigned avatar/expression clip | API CI passed |
+| Cinematic timeline and camera | Overlap-aware transitions, scene duration, camera motion, split-screen presets | API CI passed |
+| Studio listener controls | Listener expression, upload metadata, rights attestation, camera controls | Frontend CI passed |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
@@ -49,15 +58,13 @@
 
 ## Release blockers found during QA
 
-The score-card and final-verdict data binding is implemented in this branch. The remaining production blockers are:
+The response score-card, final verdict, listener reaction, and cinematic camera foundations are implemented. The remaining production blockers are:
 
-1. **Listener reaction media:** Phase 4 currently generates active-speaker clips and moderator voice-only narration. Listener idle/reaction assets are not yet generated or wired into rendering.
-2. **Cinematic camera grammar:** scene `shotId` and `transition` values are normalized, but the current composition does not yet interpret the full establishing, close-up, two-shot, reaction, overlay, and transition grammar.
-3. **Music/audio mix:** a music-level setting is passed into the renderer, but a music-bed asset and ducking/mix pipeline are not implemented.
-4. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
-5. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
-6. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
-7. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.
+1. **Music/audio mix:** a music-level setting is passed into the renderer, but a music-bed asset and voice ducking/mix pipeline are not implemented.
+2. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
+3. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
+4. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, listener reaction quality, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
+5. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.
 
 ## Go / no-go decision
 
@@ -66,7 +73,7 @@ The score-card and final-verdict data binding is implemented in this branch. The
 The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.
 
 A limited pilot may begin only after:
-- the remaining cinematic, reaction-media, music, output-verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
+- the remaining music, output-verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
 - a real Indonesian and English provider benchmark passes;
 - all avatar/voice profiles have documented rights and consent approval;
 - authentication and production infrastructure are deployed and security-reviewed;

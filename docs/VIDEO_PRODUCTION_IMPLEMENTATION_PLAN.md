@@ -1,7 +1,7 @@
 # AI Debate Arena Video Production Studio — Repository Implementation Plan
 
 **Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
-**Status:** Phase 1–5 implementation foundations merged. Phase 6 QA is in progress; production rollout remains gated by renderer completeness, real-provider qualification, rights verification, production authentication, infrastructure, and operational controls.
+**Status:** Phase 1–6 renderer foundations are integrated. Listener reaction assets and cinematic camera grammar are implemented; production rollout remains gated by audio mixing, output verification, resumable rendering, real-provider qualification, rights verification, production authentication, infrastructure, and operational controls.
 
 **Phase 6 QA log:** [Quality Assurance and Production Rollout Readiness](./PHASE6_QA_READINESS.md).
 
@@ -188,7 +188,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Benchmark and select a real TTS/avatar vendor for Indonesian and English.
 - Verify commercial rights, consent, retention, latency, supported clip length, and real provider pricing.
 - Populate the production catalogs with verified profiles and preview assets.
-- Generate listener idle/reaction clips; the current worker handles active speaker clips and moderator voice scripts.
+- Curate and upload reusable listener reaction clips for each assigned avatar and supported expression; the renderer now consumes these as private MP4 assets.
 - Run end-to-end provider tests with approved credentials and private storage.
 
 ### Phase 5 — Hybrid timeline editor and cinematic renderer (Remotion renderer foundation implemented)
@@ -204,20 +204,22 @@ This is the target structure, not a claim that these directories already exist. 
 
 **Implemented foundation**
 - Added a Remotion composition targeting 1920×1080 at 30 fps with opening, speaker, listener, judge reveal, verdict and closing scene treatments.
-- Added deterministic timeline normalization, isolated scene overrides, provider-timestamp caption cue generation and SRT export.
-- Added render preflight checks that reject speaker scenes without matching audio/avatar assets and moderator scenes without voice-only narration.
+- Added private reusable listener-reaction MP4 uploads, with team/avatar/expression metadata, commercial-rights attestation, assigned-avatar validation, and final-render preflight.
+- Added deterministic scene timing with overlapping cross-dissolves, fade-to-black gaps, and caption offsets that follow the rendered timeline.
+- Added camera shot presets, framing, push-in/pull-out/pan motion, two-shot split screens, argument overlays, and listener reaction cutaways.
+- Added per-scene overrides for camera motion, framing, reaction expression, transition, and overlay text while keeping the source debate immutable.
+- Added render preflight checks that reject speaker scenes without matching audio/avatar assets, moderator scenes without voice-only narration, and final listener scenes without a matching reaction clip.
 - Added MP4 rendering with H.264/AAC, thumbnail generation, output validation and progress callbacks.
 - Added authenticated preview/final render routes, BullMQ render jobs, private S3 output storage, job status and download-ready asset records.
 - Added render worker and Video Studio preview/final-render controls after backend sync.
 
 **Remaining work**
-1. Add listener idle/reaction asset handling and richer camera/transition grammar.
-2. Implement establishing, speaker, listener reaction, two-shot, argument overlay, judge reveal, transition, verdict, and closing scenes.
-3. Build Remotion compositions and FFmpeg encoding pipeline.
-4. Add per-scene overrides for camera preset, crop, timing, transition, captions, overlays, and music.
+1. Add background music assets, voice ducking, and a verified multi-track audio mix.
+2. Add output metadata inspection for codec, dimensions, frame rate, duration, audio stream, and file integrity.
+3. Add segment-level retries and resumable rendering.
+4. Run real-provider visual QA for Indonesian and English avatar clips, listener reactions, and camera continuity.
 5. Keep the generated plan and user overrides separate.
-6. Render a short preview before full export.
-7. Add progress, retry, cancellation, and resumable rendering.
+6. Continue short-preview and long-debate regression coverage.
 
 **Acceptance**
 - Default automatic timeline can render without manual edits.
@@ -230,13 +232,13 @@ This is the target structure, not a claim that these directories already exist. 
 
 **Current QA findings**
 - Fixed the legacy localStorage migration initialization bug and added localStorage/backup regression coverage.
-- Corrected preview scene selection so the short preview includes opening, speaker, judge reveal, and final verdict.
+- Corrected preview scene selection so the short preview includes opening, speaker, listener reaction, judge reveal, and final verdict.
 - Corrected lip-sync metadata propagation and require verified lip-sync for final MP4 exports; preview-only unverified clips are explicitly labelled.
 - Integrated per-response five-judge score cards into Remotion using the latest response-hash-matched backend batch, with snapshot fallback for manual/offline evaluations.
 - Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
-- Expanded preview selection to include opening, one speaker response, response judge reveal, and final verdict.
+- Expanded preview selection to include opening, one speaker response, listener reaction, response judge reveal, and final verdict.
 - Included judging data in render idempotency and added unit coverage for completed, partial, invalid, and draw results.
-- Production rollout is not approved yet. Listener reactions, full cinematic camera grammar, music mixing, output metadata verification, resumable segments, real vendor qualification, and production infrastructure remain release gates.
+- Production rollout is not approved yet. Music mixing, output metadata verification, resumable segments, real vendor qualification, rights/consent review, and production infrastructure remain release gates.
 
 
 **Rollout rule**
