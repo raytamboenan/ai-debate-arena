@@ -6,9 +6,10 @@ import type { Queue } from 'bullmq';
 import type { Pool as PgPool } from 'pg';
 import type { PrivateObjectStorage } from '../storage.js';
 import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
-import { renderToMp4 } from '../renderer/render.js';
+import { renderToMp4, type RenderSegmentCheckpoint, type RenderSegmentOutput } from '../renderer/render.js';
 import { RenderQualityError } from '../renderer/quality.js';
-import { normalizeScenes } from '../renderer/timeline.js';
+import { compositionDuration, normalizeScenes } from '../renderer/timeline.js';
+import { buildRenderSegments } from '../renderer/segments.js';
 import type { ListenerReactionExpression, RendererAsset, RendererScene } from '../renderer/types.js';
 import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
 import { sha256Json } from '../hash.js';
@@ -72,7 +73,8 @@ export class VideoRenderService {
     const judging = await this.loadJudgeData(ownerId, project);
     const avatarAssignments = this.avatarAssignments(project.config);
     this.preflight(scenes, assets, type === 'preview', avatarAssignments);
-    const key = 'video-render:' + projectId + ':' + type + ':' + digest({ scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
+    const renderInputHash = digest({ rendererVersion: 'ada-remotion-segment-v1', segmentFrames: 900, scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
+    const key = 'video-render:' + projectId + ':' + type + ':' + renderInputHash;
     const client = await this.pool.connect();
     let jobId: string;
     let isNew = false;
@@ -252,8 +254,80 @@ export class VideoRenderService {
     const judging = await this.loadJudgeData(ownerId, project);
     const avatarAssignments = this.avatarAssignments(project.config);
     this.preflight(scenes, rows, preview, avatarAssignments);
+    const renderInputHash = digest({
+      rendererVersion: 'ada-remotion-segment-v1',
+      segmentFrames: 900,
+      scenes,
+      config: project.config,
+      judging,
+      assets: rows.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null }))
+    });
+    const segmentPlan = buildRenderSegments(compositionDuration(scenes), 900);
+    const ownerPrefix = createHash('sha256').update(ownerId).digest('hex').slice(0, 24);
+    for (const segment of segmentPlan.segments) {
+      const suffix = String(segment.index).padStart(4, '0');
+      const prefix = ownerPrefix + '/' + projectId + '/render-segments/' + jobId + '/segment-' + suffix;
+      await this.pool.query(
+        `INSERT INTO render_segments
+          (job_id,project_id,owner_id,segment_index,start_frame,end_frame,input_hash,video_object_key,audio_object_key)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (job_id,segment_index) DO NOTHING`,
+        [jobId, projectId, ownerId, segment.index, segment.startFrame, segment.endFrame, renderInputHash, prefix + '.ts', prefix + '.aac']
+      );
+    }
+    const segmentRows = await this.pool.query<{
+      segment_id: string; segment_index: number; start_frame: number; end_frame: number;
+      input_hash: string; status: string; video_object_key: string; audio_object_key: string;
+      video_sha256: string | null; audio_sha256: string | null;
+    }>(
+      'SELECT segment_id,segment_index,start_frame,end_frame,input_hash,status,video_object_key,audio_object_key,video_sha256,audio_sha256 FROM render_segments WHERE job_id=$1 AND owner_id=$2 ORDER BY segment_index',
+      [jobId, ownerId]
+    );
+    if (segmentRows.rows.length !== segmentPlan.segments.length) {
+      throw new Error('Render segment checkpoints do not match the current render plan.');
+    }
+    const resumeSegments: RenderSegmentCheckpoint[] = [];
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
+      for (const row of segmentRows.rows) {
+        const planned = segmentPlan.segments[row.segment_index];
+        if (!planned || planned.startFrame !== row.start_frame || planned.endFrame !== row.end_frame || row.input_hash.trim() !== renderInputHash) {
+          throw new Error('A persisted render segment checkpoint does not match the immutable render input.');
+        }
+        if (row.status !== 'completed') continue;
+        const videoPath = path.join(temporary, 'resume-' + row.segment_index + '.ts');
+        const audioPath = path.join(temporary, 'resume-' + row.segment_index + '.aac');
+        try {
+          const [videoBody, audioBody] = await Promise.all([
+            this.storage.getObject(row.video_object_key),
+            this.storage.getObject(row.audio_object_key)
+          ]);
+          const videoHash = createHash('sha256').update(videoBody).digest('hex');
+          const audioHash = createHash('sha256').update(audioBody).digest('hex');
+          if (videoHash !== row.video_sha256?.trim() || audioHash !== row.audio_sha256?.trim()) {
+            throw new Error('A persisted render segment failed its SHA-256 integrity check.');
+          }
+          await Promise.all([writeFile(videoPath, videoBody), writeFile(audioPath, audioBody)]);
+          resumeSegments.push({
+            ...planned,
+            videoSourcePath: videoPath,
+            audioSourcePath: audioPath
+          });
+        } catch {
+          await Promise.all([
+            this.storage.deleteObject(row.video_object_key).catch(() => undefined),
+            this.storage.deleteObject(row.audio_object_key).catch(() => undefined)
+          ]);
+          await this.pool.query(
+            `UPDATE render_segments
+             SET status='pending',video_sha256=NULL,audio_sha256=NULL,video_size_bytes=NULL,audio_size_bytes=NULL,
+                 completed_at=NULL,error_code='SEGMENT_CHECKPOINT_INVALID',error_message='Stored segment was missing or failed integrity verification.',
+                 updated_at=NOW()
+             WHERE segment_id=$1 AND owner_id=$2`,
+            [row.segment_id, ownerId]
+          );
+        }
+      }
       const config = project.config as Record<string, unknown>;
       const music = (config.music || {}) as { enabled?: boolean; level?: number; duckingEnabled?: boolean; duckingDepth?: number; attackMs?: number; releaseMs?: number; fadeInMs?: number; fadeOutMs?: number };
       const audio = (config.audio || {}) as { voiceLevel?: number };
@@ -357,9 +431,54 @@ export class VideoRenderService {
         preview,
         responseJudgeCards: judging.responseJudgeCards,
         finalVerdict: judging.finalVerdict,
-        outputDirectory
+        outputDirectory,
+        segmentOptions: {
+          framesPerSegment: 900,
+          resumeSegments,
+          onSegmentStarted: async (segment) => {
+            await this.pool.query(
+              `UPDATE render_segments
+               SET status='rendering',attempt_count=attempt_count+1,error_code=NULL,error_message=NULL,
+                   started_at=NOW(),updated_at=NOW()
+               WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
+              [jobId, ownerId, segment.index]
+            );
+          },
+          onSegmentCompleted: async (segment, output: RenderSegmentOutput) => {
+            const [videoBody, audioBody] = await Promise.all([
+              readFile(output.videoPath),
+              readFile(output.audioPath)
+            ]);
+            const videoHash = createHash('sha256').update(videoBody).digest('hex');
+            const audioHash = createHash('sha256').update(audioBody).digest('hex');
+            const checkpoint = segmentRows.rows[segment.index]!;
+            await this.storage.putObject(checkpoint.video_object_key, videoBody, 'video/mp2t', { sha256: videoHash });
+            await this.storage.putObject(checkpoint.audio_object_key, audioBody, 'audio/aac', { sha256: audioHash });
+            await this.pool.query(
+              `UPDATE render_segments
+               SET status='completed',video_sha256=$4,audio_sha256=$5,video_size_bytes=$6,audio_size_bytes=$7,
+                   error_code=NULL,error_message=NULL,completed_at=NOW(),updated_at=NOW()
+               WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
+              [jobId, ownerId, segment.index, videoHash, audioHash, videoBody.length, audioBody.length]
+            );
+          },
+          onSegmentReused: async (segment) => {
+            await this.pool.query(
+              'UPDATE render_segments SET updated_at=NOW() WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3 AND status=\'completed\'',
+              [jobId, ownerId, segment.index]
+            );
+          },
+          onSegmentFailed: async (segment, error) => {
+            await this.pool.query(
+              `UPDATE render_segments
+               SET status='failed',error_code='RENDER_SEGMENT_FAILED',error_message=$4,updated_at=NOW()
+               WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3`,
+              [jobId, ownerId, segment.index, error.message.slice(0, 500)]
+            );
+          }
+        }
       }, async (progress) => {
-        const stage = progress >= 96 ? 'quality_check' : 'rendering';
+        const stage = progress >= 96 ? 'quality_check' : progress >= 84 ? 'assembling' : 'rendering_segments';
         await this.pool.query("UPDATE render_jobs SET stage=$3,progress=$2,updated_at=NOW() WHERE job_id=$1", [
           jobId, Math.min(99, progress), stage
         ]);
