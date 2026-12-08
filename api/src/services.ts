@@ -491,6 +491,35 @@ export class StudioService {
     return { events: result.rows };
   }
 
+  async pruneRenderRetention() {
+    const expired = await this.pool.query<{
+      segment_id: string; video_object_key: string; audio_object_key: string;
+    }>(
+      `SELECT segment_id,video_object_key,audio_object_key
+       FROM render_segments WHERE expires_at <= NOW()
+       ORDER BY expires_at,segment_id LIMIT 500`
+    );
+    let deletedSegments = 0;
+    for (const segment of expired.rows) {
+      await this.storage.deleteObject(segment.video_object_key);
+      await this.storage.deleteObject(segment.audio_object_key);
+      const removed = await this.pool.query(
+        'DELETE FROM render_segments WHERE segment_id=$1 AND expires_at <= NOW()',
+        [segment.segment_id]
+      );
+      deletedSegments += removed.rowCount || 0;
+    }
+    const events = await this.pool.query(
+      `DELETE FROM render_job_events
+       WHERE created_at < NOW() - INTERVAL '90 days'`
+    );
+    return {
+      deletedSegments,
+      prunedEvents: events.rowCount || 0,
+      checkedAt: new Date().toISOString()
+    };
+  }
+
   async getOperationalMetrics() {
     const [queueCounts, renderJobs, segments, staleJobs, recentEvents, cacheRaw] = await Promise.all([
       this.queue
