@@ -671,10 +671,11 @@ export class AIDebateService {
     match = await this.loadOwnedMatch(ownerId, matchId);
     if (match.status === 'cancelled') return;
     await this.pool.query("UPDATE ai_debate_matches SET status = 'closing', updated_at = NOW() WHERE match_id = $1", [matchId]);
-    await this.generateTurn(match, 'A', match.current_round || 1, 'closing', ownerId);
+    const closingRound = shouldFinalExchange ? Math.min(match.max_rounds + 1, 11) : Math.max(match.current_round, 1);
+    await this.generateTurn(match, 'A', closingRound, 'closing', ownerId);
     match = await this.loadOwnedMatch(ownerId, matchId);
     if (match.status === 'cancelled') return;
-    await this.generateTurn(match, 'B', match.current_round || 1, 'closing', ownerId);
+    await this.generateTurn(match, 'B', closingRound, 'closing', ownerId);
 
     match = await this.loadOwnedMatch(ownerId, matchId);
     if (match.status === 'cancelled') return;
