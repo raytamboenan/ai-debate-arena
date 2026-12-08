@@ -1,0 +1,228 @@
+# AI Debate Arena backend on Render.
+# Deploy from the repository root using Render Blueprints.
+# Keep all provider and identity credentials in Render's environment, never in Git.
+services:
+  - type: web
+    name: ai-debate-arena-api
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    healthCheckPath: /health/ready
+    preDeployCommand: npm run migrate:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ada-postgres
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      # Render's same-region internal Postgres URL supports TLS with a self-signed
+      # certificate. Keep TLS enabled but disable CA verification only for this
+      # private-network connection.
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "false"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ada-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ISSUER
+        value: ai-debate-arena-auth
+      - key: JWT_AUDIENCE
+        value: ai-debate-arena-api
+      - key: AUTH_MODE
+        value: oidc
+      - key: AUTH_JWKS_URL
+        sync: false
+      - key: AUTH_ISSUER
+        sync: false
+      - key: AUTH_AUDIENCE
+        sync: false
+      - key: AUTH_ALLOWED_ALGORITHMS
+        value: RS256,ES256
+      - key: CORS_ORIGINS
+        value: https://raytamboenan.github.io
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "false"
+      - key: S3_SIGNED_URL_TTL_SECONDS
+        value: "300"
+      - key: OPS_METRICS_TOKEN
+        generateValue: true
+      # AI calls stay locked until all provider profiles and positive budgets are
+      # explicitly configured after deployment.
+      - key: DEBATE_MAX_ROUNDS
+        value: "5"
+      - key: DEBATE_WORKER_CONCURRENCY
+        value: "1"
+      - key: DEBATE_MAX_MATCH_COST_USD
+        value: "0"
+      - key: DEBATE_DAILY_BUDGET_USD
+        value: "0"
+      - key: JUDGE_MAX_BATCH_COST_USD
+        value: "0"
+      - key: JUDGE_DAILY_BUDGET_USD
+        value: "0"
+      - key: MEDIA_MAX_JOB_COST_USD
+        value: "0"
+      - key: MEDIA_DAILY_BUDGET_USD
+        value: "0"
+      - key: VIDEO_WORKER_CONCURRENCY
+        value: "1"
+      - key: VIDEO_RENDER_CONCURRENCY
+        value: "1"
+      - key: VIDEO_RENDER_OFFTHREAD_VIDEO_THREADS
+        value: "1"
+      - key: VIDEO_RENDER_OFFTHREAD_VIDEO_CACHE_MB
+        value: "128"
+
+  - type: worker
+    name: ai-debate-arena-worker
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    dockerCommand: node dist/worker.js
+    preDeployCommand: npm run migrate:prod
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ada-postgres
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "false"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ada-redis
+          property: connectionString
+      - key: JWT_SECRET
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: JWT_SECRET
+      - key: JWT_ISSUER
+        value: ai-debate-arena-auth
+      - key: JWT_AUDIENCE
+        value: ai-debate-arena-api
+      - key: AUTH_MODE
+        value: oidc
+      - key: AUTH_JWKS_URL
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: AUTH_JWKS_URL
+      - key: AUTH_ISSUER
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: AUTH_ISSUER
+      - key: AUTH_AUDIENCE
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: AUTH_AUDIENCE
+      - key: AUTH_ALLOWED_ALGORITHMS
+        value: RS256,ES256
+      - key: CORS_ORIGINS
+        value: https://raytamboenan.github.io
+      - key: S3_ENDPOINT
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: S3_ENDPOINT
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: S3_BUCKET
+      - key: S3_ACCESS_KEY_ID
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: S3_ACCESS_KEY_ID
+      - key: S3_SECRET_ACCESS_KEY
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: S3_SECRET_ACCESS_KEY
+      - key: S3_FORCE_PATH_STYLE
+        value: "false"
+      - key: S3_SIGNED_URL_TTL_SECONDS
+        value: "300"
+      - key: OPS_METRICS_TOKEN
+        fromService:
+          type: web
+          name: ai-debate-arena-api
+          envVarKey: OPS_METRICS_TOKEN
+      - key: DEBATE_MAX_ROUNDS
+        value: "5"
+      - key: DEBATE_WORKER_CONCURRENCY
+        value: "1"
+      - key: DEBATE_MAX_MATCH_COST_USD
+        value: "0"
+      - key: DEBATE_DAILY_BUDGET_USD
+        value: "0"
+      - key: JUDGE_MAX_BATCH_COST_USD
+        value: "0"
+      - key: JUDGE_DAILY_BUDGET_USD
+        value: "0"
+      - key: MEDIA_MAX_JOB_COST_USD
+        value: "0"
+      - key: MEDIA_DAILY_BUDGET_USD
+        value: "0"
+      - key: VIDEO_WORKER_CONCURRENCY
+        value: "1"
+      - key: VIDEO_RENDER_CONCURRENCY
+        value: "1"
+      - key: VIDEO_RENDER_OFFTHREAD_VIDEO_THREADS
+        value: "1"
+      - key: VIDEO_RENDER_OFFTHREAD_VIDEO_CACHE_MB
+        value: "128"
+
+  - type: keyvalue
+    name: ada-redis
+    region: singapore
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+    ipAllowList: []
+
+databases:
+  - name: ada-postgres
+    databaseName: ai_debate_arena
+    user: ada
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "16"
+    ipAllowList: []
