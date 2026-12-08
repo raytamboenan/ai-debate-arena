@@ -1,4 +1,5 @@
 import { Worker, type Job } from 'bullmq';
+import os from 'node:os';
 import { Redis } from 'ioredis';
 import { config } from './config.js';
 import { pool } from './db.js';
@@ -74,7 +75,7 @@ const worker = new Worker<VideoQueueJobPayload>(
   },
   {
     connection,
-    concurrency: 4,
+    concurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism())),
     lockDuration: 300000
   }
 );
