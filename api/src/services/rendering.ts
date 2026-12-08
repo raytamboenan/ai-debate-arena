@@ -115,7 +115,7 @@ export class VideoRenderService {
 
   private async loadAssets(ownerId: string, projectId: string): Promise<AssetRow[]> {
     const result = await this.pool.query<AssetRow>(
-      "SELECT asset_id,kind,object_key,content_type,metadata,sha256 FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video','listener_reaction') ORDER BY created_at DESC",
+      "SELECT asset_id,kind,object_key,content_type,metadata,sha256 FROM media_assets WHERE project_id=$1 AND owner_id=$2 AND status='uploaded' AND kind IN ('voice_audio','avatar_video','listener_reaction','music_bed') ORDER BY created_at DESC",
       [projectId, ownerId]
     );
     return result.rows;
@@ -253,6 +253,9 @@ export class VideoRenderService {
     this.preflight(scenes, rows, preview, avatarAssignments);
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
+      const config = project.config as Record<string, unknown>;
+      const music = (config.music || {}) as { enabled?: boolean; level?: number; duckingEnabled?: boolean; duckingDepth?: number; attackMs?: number; releaseMs?: number; fadeInMs?: number; fadeOutMs?: number };
+      const audio = (config.audio || {}) as { voiceLevel?: number };
       const audioRows = rows.filter((row) => row.kind === 'voice_audio');
       const rendererAssets: Array<RendererAsset & { audioSourcePath: string; videoSourcePath?: string }> = [];
       for (let index = 0; index < audioRows.length; index += 1) {
@@ -304,10 +307,20 @@ export class VideoRenderService {
           durationMs: Number(reaction.metadata.durationMs || 0)
         });
       }
+      let musicBed: { audioSourcePath: string; durationMs: number } | null = null;
+      const musicBedRow = music.enabled === false ? undefined : rows.find((row) => row.kind === 'music_bed');
+      if (musicBedRow) {
+        const extension = musicBedRow.content_type === 'audio/wav' ? '.wav' : '.mp3';
+        const audioSourcePath = path.join(temporary, musicBedRow.asset_id + '-music' + extension);
+        await writeFile(audioSourcePath, await this.storage.getObject(musicBedRow.object_key));
+        musicBed = {
+          audioSourcePath,
+          durationMs: Number(musicBedRow.metadata.durationMs || 0)
+        };
+      }
+
       await this.pool.query("UPDATE render_jobs SET status='running',stage='composing',progress=5,started_at=COALESCE(started_at,NOW()),attempt_count=attempt_count+1,updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
-      const config = project.config as Record<string, unknown>;
       const captions = (config.captions || {}) as { enabled?: boolean };
-      const music = (config.music || {}) as { level?: number };
       const outputDirectory = path.join(temporary, 'output');
       const rendered = await renderToMp4({
         title: project.snapshot.topic,
@@ -317,8 +330,20 @@ export class VideoRenderService {
           team: item.team, avatarId: item.avatarId, expression: item.expression,
           videoSourcePath: item.videoSourcePath, durationMs: item.durationMs
         })), avatarAssignments,
+        musicBed,
+        audioMix: {
+          musicEnabled: music.enabled !== false,
+          musicLevel: Math.min(1, Math.max(0, Number(music.level ?? 16) / 100)),
+          voiceLevel: Math.min(1.5, Math.max(0, Number(audio.voiceLevel ?? 100) / 100)),
+          duckingEnabled: music.duckingEnabled !== false,
+          duckingDepth: Math.min(0.95, Math.max(0, Number(music.duckingDepth ?? 75) / 100)),
+          attackMs: Number(music.attackMs ?? 250),
+          releaseMs: Number(music.releaseMs ?? 650),
+          fadeInMs: Number(music.fadeInMs ?? 1200),
+          fadeOutMs: Number(music.fadeOutMs ?? 1800)
+        },
         captionsEnabled: captions.enabled !== false,
-        musicLevel: Number(music.level || 0),
+        musicLevel: Number(music.level ?? 16),
         preview,
         responseJudgeCards: judging.responseJudgeCards,
         finalVerdict: judging.finalVerdict,
