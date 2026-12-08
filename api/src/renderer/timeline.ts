@@ -17,7 +17,7 @@ export function normalizeScenes(
   // A useful preview must show the opening, one active speaker, and a judge reveal.
   // The raw first three scenes often include a listener placeholder instead of the judge card.
   const selected = preview
-    ? ['opening', 'speaker', 'judge-reveal']
+    ? ['opening', 'speaker', 'judge-reveal', 'verdict']
       .map((kind) => scenes.find((scene) => scene.kind === kind))
       .filter((scene): scene is RendererScene => Boolean(scene))
     : scenes;
