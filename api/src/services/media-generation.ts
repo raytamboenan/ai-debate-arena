@@ -94,17 +94,21 @@ export class MediaGenerationService {
     const approvedVoices = this.voices.filter((voice) => voice.status === 'available' && voice.commercialUseApproved);
     const approvedAvatars = this.avatars.filter((avatar) => avatar.status === 'available' && avatar.commercialUseApproved);
     const spendEnabled = this.limits.maxJobCostUsd > 0 && this.limits.dailyBudgetUsd > 0;
-    const teamVoices = approvedVoices.some((voice) => voice.roles.includes('team'));
-    const moderatorVoices = approvedVoices.some((voice) => voice.roles.includes('moderator'));
+    const teamVoiceProfiles = approvedVoices.filter((voice) => voice.roles.includes('team'));
+    const moderatorVoiceProfiles = approvedVoices.filter((voice) => voice.roles.includes('moderator'));
+    const distinctTeamAvatarProfiles = approvedAvatars.length;
+    const speakerProfilesReady = teamVoiceProfiles.length >= 2 && distinctTeamAvatarProfiles >= 2;
     return {
       ttsConfigured: Boolean(this.ttsConfig && this.ttsProvider),
       avatarConfigured: Boolean(this.avatarConfig && this.avatarProvider),
       voiceCatalogCount: approvedVoices.length,
+      teamVoiceProfileCount: teamVoiceProfiles.length,
+      moderatorVoiceProfileCount: moderatorVoiceProfiles.length,
       avatarCatalogCount: approvedAvatars.length,
       voicePreviewEnabled: Boolean(this.ttsConfig && this.ttsProvider && approvedVoices.length && spendEnabled),
       speakerGenerationEnabled: Boolean(this.ttsConfig && this.ttsProvider && this.avatarConfig && this.avatarProvider &&
-        teamVoices && approvedAvatars.length && spendEnabled),
-      moderatorGenerationEnabled: Boolean(this.ttsConfig && this.ttsProvider && moderatorVoices && spendEnabled),
+        speakerProfilesReady && spendEnabled),
+      moderatorGenerationEnabled: Boolean(this.ttsConfig && this.ttsProvider && moderatorVoiceProfiles.length && spendEnabled),
       maxJobCostUsd: this.limits.maxJobCostUsd,
       dailyBudgetUsd: this.limits.dailyBudgetUsd,
       maxTextChars: this.limits.maxTextChars
