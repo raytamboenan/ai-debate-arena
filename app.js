@@ -782,6 +782,22 @@ ${transcript}`;
     if (deleteButton) { deleteMatch(deleteButton.dataset.deleteMatch); }
   });
 
+  ['a', 'b'].forEach((key) => {
+    const participantType = $('team-' + key + '-type');
+    const identityInput = $('team-' + key + '-model');
+    participantType.addEventListener('change', () => {
+      if (participantType.value === 'human') {
+        identityInput.value = '';
+        identityInput.placeholder = 'Tidak diperlukan untuk peserta manusia';
+      } else if (participantType.value === 'hybrid') {
+        identityInput.placeholder = 'Identitas AI dan anggota manusia';
+      } else if (participantType.value === 'custom') {
+        identityInput.placeholder = 'Identitas atau model peserta';
+      } else {
+        identityInput.placeholder = 'Contoh: nama model dan versi';
+      }
+    });
+  });
   $('setup-form').addEventListener('submit', (event) => { event.preventDefault(); createMatch(event.currentTarget); });
   $('nav-arena').addEventListener('click', () => {
     if (activeMode === 'ai') setView('ai-setup');
