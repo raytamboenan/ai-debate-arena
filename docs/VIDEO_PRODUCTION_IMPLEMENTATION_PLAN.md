@@ -236,7 +236,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Corrected lip-sync metadata propagation and require verified lip-sync for final MP4 exports; preview-only unverified clips are explicitly labelled.
 - Integrated per-response five-judge score cards into Remotion using the latest response-hash-matched backend batch, with snapshot fallback for manual/offline evaluations.
 - Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
-- Expanded preview selection to include opening, one speaker response, response judge reveal, and final verdict.
+- Expanded preview selection to include opening, one speaker response, listener reaction, response judge reveal, and final verdict.
 - Included judging data in render idempotency and added unit coverage for completed, partial, invalid, and draw results.
 - Production rollout is not approved yet. Music mixing, output metadata verification, resumable segments, real vendor qualification, rights/consent review, and production infrastructure remain release gates.
 
