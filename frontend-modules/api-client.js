@@ -66,7 +66,7 @@
         method: 'POST', body: JSON.stringify(payload)
       });
     },
-    uploadAsset: async function (projectId, file, kind, sha256) {
+    uploadAsset: async function (projectId, file, kind, sha256, metadata) {
       const intent = await request('/api/v1/video-projects/' + encodeURIComponent(projectId) + '/assets/upload-url', {
         method: 'POST',
         body: JSON.stringify({
@@ -74,7 +74,8 @@
           filename: file.name,
           contentType: file.type,
           sizeBytes: file.size,
-          sha256: sha256
+          sha256: sha256,
+          metadata: metadata
         })
       });
       const uploaded = await fetch(intent.uploadUrl, {
