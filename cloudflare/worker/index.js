@@ -612,10 +612,8 @@ async function addTurnPair(env, match, round, stage, turns, instructions, status
   return newRows;
 }
 
-async function reviewRound(env, match, round, turns) {
-  const existing = await env.DB.prepare(
-    "SELECT * FROM ai_debate_round_reviews WHERE match_id = ? AND round_number = ?"
-  ).bind(match.match_id, round).first();
+async function reviewRound(env, match, round, turns, reviews) {
+  const existing = reviews.find((review) => review.round_number === round);
   if (existing) return existing;
 
   const language = match.language === "en" ? "English" : "Bahasa Indonesia";
@@ -651,11 +649,16 @@ async function reviewRound(env, match, round, turns) {
     decision_overridden: modelDecision !== effective ? 1 : 0,
     created_at: nowIso()
   };
-  await env.DB.prepare(
-    "INSERT INTO ai_debate_round_reviews (review_id, match_id, round_number, model_decision, effective_decision, rationale, unresolved_arguments_json, next_round_focus, repetition_notes, decision_overridden, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(row.review_id, row.match_id, row.round_number, row.model_decision, row.effective_decision, row.rationale, row.unresolved_arguments_json, row.next_round_focus, row.repetition_notes, row.decision_overridden, row.created_at).run();
-  await env.DB.prepare("UPDATE ai_debate_matches SET status = 'moderating', updated_at = ? WHERE match_id = ?").bind(nowIso(), match.match_id).run();
-  await addEvent(env, match.match_id, "moderator.reviewed", { round, modelDecision, effectiveDecision: effective });
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO ai_debate_round_reviews (review_id, match_id, round_number, model_decision, effective_decision, rationale, unresolved_arguments_json, next_round_focus, repetition_notes, decision_overridden, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(row.review_id, row.match_id, row.round_number, row.model_decision, row.effective_decision, row.rationale, row.unresolved_arguments_json, row.next_round_focus, row.repetition_notes, row.decision_overridden, row.created_at),
+    env.DB.prepare("UPDATE ai_debate_matches SET status = 'moderating', updated_at = ? WHERE match_id = ?").bind(nowIso(), match.match_id),
+    env.DB.prepare(
+      "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'moderator.reviewed', ?, ?)"
+    ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ round, modelDecision, effectiveDecision: effective }), nowIso())
+  ]);
+  reviews.push(row);
   return row;
 }
 
