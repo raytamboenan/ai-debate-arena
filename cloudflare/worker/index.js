@@ -227,6 +227,7 @@ async function clearGuestSession(request, env) {
 async function healthReady(request, env) {
   const checks = {
     database: false,
+    schema: false,
     queue: Boolean(env.DEBATE_QUEUE && typeof env.DEBATE_QUEUE.send === "function"),
     ai: Boolean(env.AI && typeof env.AI.run === "function"),
     storage: Boolean(env.ASSETS && typeof env.ASSETS.put === "function"),
@@ -235,10 +236,15 @@ async function healthReady(request, env) {
   try {
     await env.DB.prepare("SELECT 1 AS ok").first();
     checks.database = true;
+    const schema = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_debate_matches'"
+    ).first();
+    checks.schema = Boolean(schema);
   } catch {
     checks.database = false;
+    checks.schema = false;
   }
-  const ready = checks.database && checks.queue && checks.storage && checks.sessionSecret;
+  const ready = checks.database && checks.schema && checks.queue && checks.storage && checks.sessionSecret;
   return jsonResponse(request, env, {
     status: ready ? "ready" : "not_ready",
     service: "ada-cloudflare-ai-debate",
