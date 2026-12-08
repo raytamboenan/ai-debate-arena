@@ -14,7 +14,7 @@
 
 1. Fixed a startup migration ordering bug: the migration flag is now initialized before legacy browser data is loaded. Without this, a legacy match could trigger a temporal-dead-zone error that was swallowed by the storage fallback, making the in-memory match list appear empty.
 2. Added regression tests for legacy localStorage migration and old JSON backup import/export.
-3. Changed preview scene selection to prefer opening, one representative speaker segment, judge reveal, and final verdict instead of accidentally selecting the listener placeholder.
+3. Changed preview scene selection to include opening, one representative speaker segment, listener reaction, judge reveal, and final verdict.
 4. Corrected lip-sync metadata propagation to read verification status from the avatar-video asset, where the media-generation service stores it.
 5. Final MP4 exports now fail closed unless every required speaker avatar clip has verified lip-sync. Preview renders may show unverified clips, but they carry an explicit on-screen disclosure.
 6. Added renderer tests for preview selection and final-render lip-sync gating.
