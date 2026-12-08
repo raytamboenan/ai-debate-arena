@@ -112,6 +112,9 @@ services:
       S3_ACCESS_KEY_ID: ada_minio_user
       S3_SECRET_ACCESS_KEY: ada_minio_password_change_me
       S3_FORCE_PATH_STYLE: "true"
+      VIDEO_RENDER_CACHE_DIR: /var/cache/ada-render
+    volumes:
+      - ada-video-render-cache:/var/cache/ada-render
     command: ["node", "dist/worker.js"]
     depends_on:
       postgres:
@@ -127,3 +130,4 @@ volumes:
   ada-video-postgres:
   ada-video-redis:
   ada-video-minio:
+  ada-video-render-cache:
