@@ -517,7 +517,7 @@ export class VideoRenderService {
   }
 
   private async getJob(ownerId: string, jobId: string) {
-    const result = await this.pool.query("SELECT job_id AS \"jobId\",project_id AS \"projectId\",job_type AS type,status,stage,progress,attempt_count AS \"attemptCount\",error_code AS \"errorCode\",error_message AS \"errorMessage\",result,created_at AS \"createdAt\",started_at AS \"startedAt\",completed_at AS \"completedAt\" FROM render_jobs WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
+    const result = await this.pool.query("SELECT r.job_id AS \"jobId\",r.project_id AS \"projectId\",r.job_type AS type,r.status,r.stage,r.progress,r.attempt_count AS \"attemptCount\",r.error_code AS \"errorCode\",r.error_message AS \"errorMessage\",r.result,r.created_at AS \"createdAt\",r.started_at AS \"startedAt\",r.completed_at AS \"completedAt\",(SELECT COUNT(*) FROM render_segments s WHERE s.job_id=r.job_id) AS \"segmentCount\",(SELECT COUNT(*) FROM render_segments s WHERE s.job_id=r.job_id AND s.status='completed') AS \"completedSegments\" FROM render_jobs r WHERE r.job_id=$1 AND r.owner_id=$2", [jobId, ownerId]);
     if (!result.rows[0]) throw new Error('Render job was not found after creation.');
     return result.rows[0];
   }
