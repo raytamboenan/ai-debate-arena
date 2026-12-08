@@ -118,3 +118,14 @@ CREATE TABLE IF NOT EXISTS global_daily_usage (
   day_utc TEXT PRIMARY KEY,
   matches_started INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS r2_archive_usage (
+  id TEXT PRIMARY KEY CHECK (id = 'global'),
+  reserved_bytes INTEGER NOT NULL DEFAULT 0 CHECK (reserved_bytes >= 0),
+  stored_bytes INTEGER NOT NULL DEFAULT 0 CHECK (stored_bytes >= 0),
+  object_count INTEGER NOT NULL DEFAULT 0 CHECK (object_count >= 0),
+  updated_at TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO r2_archive_usage (id, reserved_bytes, stored_bytes, object_count, updated_at)
+VALUES ('global', 0, 0, 0, CURRENT_TIMESTAMP);
