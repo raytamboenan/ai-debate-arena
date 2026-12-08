@@ -759,7 +759,7 @@ async function publishFinalVerdict(env, match, turns) {
     const snapshot = await getMatchSnapshot(env, match.owner_id, match.match_id);
     const archive = JSON.stringify(snapshot);
     const archiveBytes = new TextEncoder().encode(archive).byteLength;
-    const maxArchiveBytes = 8 * 1024 * 1024 * 1024;
+    const maxArchiveBytes = 1 * 1024 * 1024 * 1024;
     const reservation = archiveBytes <= maxArchiveBytes
       ? await env.DB.prepare(
         "INSERT INTO r2_archive_usage (id, reserved_bytes, stored_bytes, object_count, updated_at) VALUES ('global', ?, 0, 0, ?) " +
