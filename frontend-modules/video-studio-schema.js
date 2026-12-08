@@ -128,7 +128,7 @@
         },
         output: { aspectRatio: '16:9', width: 1920, height: 1080, fps: 30, format: 'mp4' },
         captions: { enabled: true, language: 'match', style: 'arena-clean' },
-        music: { enabled: true, level: 16 }
+        music: { enabled: true, level: 16, duckingEnabled: true, duckingDepth: 75, attackMs: 250, releaseMs: 650, fadeInMs: 1200, fadeOutMs: 1800 },\n        audio: { voiceLevel: 100 }
       }, config || {}),
       scenePlan: buildScenePlan(match),
       sceneOverrides: {},
@@ -136,7 +136,7 @@
       renderJobId: null,
       backendProjectId: null,
       backendSyncState: 'local',
-      assets: []
+      assets: [],\n      musicBedAsset: null
     };
   }
 
