@@ -22,10 +22,14 @@ import {
   evaluationQuerySchema,
   mediaGenerationSchema,
   confirmMediaGenerationSchema,
-  voicePreviewSchema
+  voicePreviewSchema,
+  createAIDebateSchema,
+  aiDebateIdParamsSchema,
+  aiDebateListQuerySchema
 } from './schemas.js';
 import type { StudioService } from './services.js';
 import type { ResponseEvaluationService } from './services/evaluations.js';
+import type { AIDebateService } from './services/ai-debate.js';
 import type { MediaGenerationService } from './services/media-generation.js';
 import type { VideoRenderService } from './services/rendering.js';
 
@@ -33,6 +37,7 @@ type AppDependencies = {
   config: AppConfig;
   service: StudioService;
   evaluationService?: ResponseEvaluationService;
+  aiDebateService?: AIDebateService;
   mediaService?: MediaGenerationService;
   renderService?: VideoRenderService;
 };
@@ -356,6 +361,53 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       ownerId(request), params.batchId, params.judgeId, input.scores, input.rationale
     );
     return { batch };
+  });
+
+  const aiDebates = deps.aiDebateService;
+  const requireAIDebates = () => {
+    if (!aiDebates) throw new AppError(503, 'AI_DEBATE_ENGINE_UNAVAILABLE', 'The Fully AI-Driven debate engine is not configured on this API instance.');
+    return aiDebates;
+  };
+
+  app.get('/api/v1/ai-debate-providers/status', auth, async () => ({
+    configuration: requireAIDebates().getConfiguration()
+  }));
+
+  app.post('/api/v1/ai-debates', {
+    ...auth,
+    config: { rateLimit: { max: 3, timeWindow: '1 hour' } }
+  }, async (request, reply) => {
+    const input = parse(createAIDebateSchema, request.body);
+    const key = request.headers['idempotency-key'];
+    if (typeof key !== 'string' || key.length < 8 || key.length > 128) {
+      throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Send an Idempotency-Key header between 8 and 128 characters.');
+    }
+    const match = await requireAIDebates().createMatch(ownerId(request), input, key);
+    reply.code(202);
+    return match;
+  });
+
+  app.get('/api/v1/ai-debates', auth, async (request) => {
+    const query = parse(aiDebateListQuerySchema, request.query);
+    return requireAIDebates().listMatches(ownerId(request), query.limit);
+  });
+
+  app.get('/api/v1/ai-debates/:matchId', auth, async (request) => {
+    const params = parse(aiDebateIdParamsSchema, request.params);
+    return requireAIDebates().getMatch(ownerId(request), params.matchId);
+  });
+
+  app.post('/api/v1/ai-debates/:matchId/cancel', auth, async (request) => {
+    const params = parse(aiDebateIdParamsSchema, request.params);
+    return requireAIDebates().cancelMatch(ownerId(request), params.matchId);
+  });
+
+  app.post('/api/v1/ai-debates/:matchId/retry', {
+    ...auth,
+    config: { rateLimit: { max: 3, timeWindow: '1 hour' } }
+  }, async (request) => {
+    const params = parse(aiDebateIdParamsSchema, request.params);
+    return requireAIDebates().retryMatch(ownerId(request), params.matchId);
   });
 
   await app.ready();
