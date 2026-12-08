@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { buildCaptionCues, toSrt } from '../src/renderer/captions.js';
 import {
   inspectProbeDocument,
   inspectSrtContent,
@@ -60,6 +61,16 @@ test('quality probe rejects wrong resolution, frame rate, missing audio, and tim
   }), 60), /AAC encoding/);
 });
 
+test('SRT writer emits real newlines rather than escaped backslash text', () => {
+  const cues = buildCaptionCues([
+    { text: 'Halo', startMs: 0, endMs: 300 },
+    { text: 'Arena.', startMs: 350, endMs: 900 }
+  ]);
+  const srt = toSrt(cues);
+  assert.match(srt, /^1\n00:00:00,000 --> 00:00:00,900\nHalo Arena\./);
+  assert.equal(srt.includes('\\n'), false);
+  assert.equal(inspectSrtContent(srt, 60).cueCount, 1);
+});
 test('SRT inspection validates real line breaks, cue order, and video bounds', () => {
   const valid = [
     '1',
