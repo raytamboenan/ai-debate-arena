@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFinalVerdict, buildResponseJudgeCard } from '../src/renderer/judging.js';
+import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../src/renderer/judging.js';
 
 const pairedScores = (a: number, b: number) => ({
   logic: { a, b },
@@ -153,4 +153,38 @@ test('final verdict identifies a genuine draw when all five judges produce equal
   assert.equal(verdict.winner, 'DRAW');
   assert.equal(verdict.teamA.score, 70);
   assert.equal(verdict.teamB.score, 70);
+});
+
+test('response evaluation selection prefers a matching backend batch and rejects stale data', () => {
+  const snapshot = {
+    responseHash: 'current-hash',
+    status: 'completed',
+    judges: [{ judgeId: 'manual-judge-1', status: 'completed' }]
+  };
+  const matchingBackend = {
+    responseHash: 'current-hash',
+    status: 'partial',
+    judges: [{ judgeId: 'judge-1', status: 'running' }]
+  };
+  assert.equal(
+    resolveResponseEvaluation('current-hash', matchingBackend, snapshot)?.status,
+    'partial'
+  );
+
+  const staleBackend = {
+    responseHash: 'old-hash',
+    status: 'completed',
+    judges: [{ judgeId: 'judge-old', status: 'completed' }]
+  };
+  assert.equal(
+    resolveResponseEvaluation('current-hash', staleBackend, snapshot),
+    snapshot
+  );
+
+  const staleSnapshot = { responseHash: 'old-hash', status: 'completed', judges: [] };
+  assert.equal(
+    resolveResponseEvaluation('current-hash', staleBackend, staleSnapshot),
+    undefined
+  );
+  assert.equal(resolveResponseEvaluation('current-hash', null, undefined), undefined);
 });
