@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS ai_debate_matches (
   actual_cost_usd REAL NOT NULL DEFAULT 0 CHECK (actual_cost_usd >= 0),
   error_code TEXT,
   error_message TEXT,
+  retry_count INTEGER NOT NULL DEFAULT 0 CHECK (retry_count BETWEEN 0 AND 2),
   created_at TEXT NOT NULL,
   started_at TEXT,
   completed_at TEXT,
