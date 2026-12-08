@@ -6,7 +6,7 @@ import { config } from './config.js';
 
 export const pool: PoolType = new Pool({
   connectionString: config.databaseUrl,
-  ssl: config.databaseSsl ? { rejectUnauthorized: true } : undefined,
+  ssl: config.databaseSsl ? { rejectUnauthorized: config.databaseSslRejectUnauthorized } : undefined,
   max: 12,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
