@@ -262,7 +262,7 @@ async function getMatchSnapshot(env, ownerId, matchId) {
   const [turnRows, reviewRows, judgeRows] = await Promise.all([
     env.DB.prepare("SELECT * FROM ai_debate_turns WHERE match_id = ? ORDER BY sequence_number ASC").bind(matchId).all(),
     env.DB.prepare("SELECT * FROM ai_debate_round_reviews WHERE match_id = ? ORDER BY round_number ASC").bind(matchId).all(),
-    env.DB.prepare("SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY judge_id ASC").bind(matchId).all()
+    env.DB.prepare("SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END").bind(matchId).all()
   ]);
 
   return {
@@ -649,6 +649,12 @@ async function runFinalJudges(env, match, turns) {
     "You are Judge 4, a specialist in strategic depth, comparative weighing, impacts, and debate development.",
     "You are Judge 5, a specialist in clarity, structure, communication, and persuasive effectiveness."
   ];
+
+  for (const judgeId of JUDGE_IDS) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO ai_debate_final_judges (evaluation_id, match_id, judge_id, model, status, attempt_count, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)"
+    ).bind(crypto.randomUUID(), match.match_id, judgeId, env.AI_MODEL || DEFAULT_MODEL, nowIso(), nowIso()).run();
+  }
 
   for (let index = 0; index < JUDGE_IDS.length; index += 1) {
     const judgeId = JUDGE_IDS[index];
