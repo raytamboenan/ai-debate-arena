@@ -99,7 +99,7 @@
       status.className = 'status-pill status-ai-ready';
       status.innerHTML = '<span></span> ENGINE SIAP';
       $('ai-readiness-title').textContent = 'Semua komponen siap';
-      $('ai-readiness-message').textContent = 'Tiga profil agen, lima juri, antrean, dan batas biaya telah lolos pemeriksaan backend. Estimasi maksimum: ' + money(config.estimatedMaxCostUsd) + ' per pertandingan.';
+      $('ai-readiness-message').textContent = 'Tiga profil agen, lima juri, antrean, dan batas biaya telah lolos pemeriksaan backend. Estimasi maksimum: ' + money(config.estimatedMaxCostUsd) + ' per pertandingan; batas per pertandingan: ' + money(config.maxMatchCostUsd) + '; budget harian global: ' + money(config.dailyBudgetUsd) + '.';
     } else {
       status.className = 'status-pill status-ai-pending';
       status.innerHTML = '<span></span> ENGINE TERKUNCI';
