@@ -20,6 +20,7 @@ Manual mode remains a no-API workflow.
 - The user can independently choose the participant type for Team A and Team B.
 - Supported participant types are external AI, human, mixed team, and custom type with a free-text detail.
 - The user controls prompt distribution, response entry, turn progression, moderator decisions, and final jury input.
+- Every match must have at least five paired rounds. The moderator may continue when the topic or argument clash requires it; the first implementation uses an adjustable technical ceiling of 10 rounds.
 - External AI can still participate through copy-paste. The application itself must not call an AI provider for debate responses, moderator decisions, or judge scoring in this mode.
 - The five final judges continue to use the existing manual prompt-and-score workflow.
 - Match data remains local to the browser and retains the existing backup/import/export behavior.
