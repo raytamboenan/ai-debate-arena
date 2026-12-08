@@ -398,7 +398,7 @@ export class VideoRenderService {
   }
 
   private async getJob(ownerId: string, jobId: string) {
-    const result = await this.pool.query("SELECT job_id AS \"jobId\",project_id AS \"projectId\",job_type AS type,status,stage,progress,attempt_count AS \"attemptCount\",result,created_at AS \"createdAt\",started_at AS \"startedAt\",completed_at AS \"completedAt\" FROM render_jobs WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
+    const result = await this.pool.query("SELECT job_id AS \"jobId\",project_id AS \"projectId\",job_type AS type,status,stage,progress,attempt_count AS \"attemptCount\",error_code AS \"errorCode\",error_message AS \"errorMessage\",result,created_at AS \"createdAt\",started_at AS \"startedAt\",completed_at AS \"completedAt\" FROM render_jobs WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId]);
     if (!result.rows[0]) throw new Error('Render job was not found after creation.');
     return result.rows[0];
   }
