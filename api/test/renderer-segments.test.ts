@@ -73,3 +73,13 @@ test('failed segment is reported and later segments are not rendered', async () 
   assert.deepEqual(rendered, [0, 1]);
   assert.deepEqual(failed, [1]);
 });
+
+test('render duration guardrail rejects debates beyond the configured production limit', async () => {
+  const { assertRenderDurationWithinLimit } = await import('../src/renderer/segments.js');
+  assert.doesNotThrow(() => assertRenderDurationWithinLimit(108000, 3600, 30));
+  assert.throws(
+    () => assertRenderDurationWithinLimit(108001, 3600, 30),
+    (error: unknown) => Boolean(error && typeof error === 'object' &&
+      'code' in error && error.code === 'RENDER_DURATION_LIMIT')
+  );
+});
