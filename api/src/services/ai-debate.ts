@@ -234,7 +234,7 @@ export function buildAIDebateVerdict(input: {
   }>;
 }) {
   if (input.judges.length !== 5) {
-    return { status: 'pending', judgeCount: input.judges.length, winner: null, teamA: null, teamB: null };
+    return { status: 'pending', judgeCount: input.judges.length, winner: null, winnerName: null, teamA: null, teamB: null, criteria: [], judges: [] };
   }
 
   const criteria = RUBRIC_KEYS.map((key) => {
