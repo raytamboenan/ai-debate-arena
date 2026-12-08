@@ -44,6 +44,19 @@ const mediaService = new MediaGenerationService(
 
 const renderService = new VideoRenderService(pool, videoQueue, storage);
 
+function workerLog(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    service: 'ada-video-studio-worker',
+    level,
+    event,
+    ...fields
+  });
+  if (level === 'error') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.info(line);
+}
+
 const worker = new Worker<VideoQueueJobPayload>(
   'ada-video-studio',
   async (job: Job<VideoQueueJobPayload>) => {
@@ -61,10 +74,19 @@ const worker = new Worker<VideoQueueJobPayload>(
       await evaluationService.processRetry(payload.batchId, payload.ownerId, payload.judgeId);
       return { retried: payload.judgeId };
     }
+    if (job.name === 'prune-render-retention') {
+      const result = await service.pruneRenderRetention();
+      workerLog('info', 'retention.pruned', result);
+      return result;
+    }
     if (job.name === 'render-video') {
       const payload = job.data as VideoRenderJobPayload;
-      await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
-      return { rendered: payload.jobId };
+      try {
+        await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
+        return { rendered: payload.jobId };
+      } finally {
+        await connection.set('ada:video-studio:render-cache-stats', JSON.stringify(renderService.getCacheStats()), 'EX', 300).catch(() => undefined);
+      }
     }
     if (job.name === 'generate-media-assets') {
       const payload = job.data as MediaGenerationJobPayload;
@@ -80,12 +102,33 @@ const worker = new Worker<VideoQueueJobPayload>(
   }
 );
 
+worker.on('active', (job) => {
+  workerLog('info', 'job.active', {
+    jobId: job.id, name: job.name, attemptsMade: job.attemptsMade,
+    workerConcurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism()))
+  });
+});
+
 worker.on('completed', (job) => {
-  console.info('Video Studio background job completed', { jobId: job.id, name: job.name });
+  workerLog('info', 'job.completed', {
+    jobId: job.id, name: job.name,
+    durationMs: job.processedOn ? Date.now() - job.processedOn : null
+  });
+});
+
+worker.on('stalled', (jobId) => {
+  workerLog('warn', 'job.stalled', { jobId });
+  void renderService.recordStalledQueueJob(String(jobId)).catch((error: unknown) => {
+    workerLog('error', 'job.stalled_event_persist_failed', { jobId, error: error instanceof Error ? error.message : String(error) });
+  });
+});
+
+worker.on('error', (error) => {
+  workerLog('error', 'worker.error', { error: error.message });
 });
 
 worker.on('failed', async (job, error) => {
-  console.error('Video Studio background job failed', { jobId: job?.id, name: job?.name, error: error.message });
+  workerLog('error', 'job.failed', { jobId: job?.id, name: job?.name, attemptsMade: job?.attemptsMade, error: error.message });
   if (!job) return;
   try {
     if (job.name === 'delete-project-assets') {
@@ -116,12 +159,12 @@ worker.on('failed', async (job, error) => {
       }
     }
   } catch (markError) {
-    console.error('Unable to persist background job failure state', markError);
+    workerLog('error', 'job.failure_state_persist_failed', { error: markError instanceof Error ? markError.message : String(markError) });
   }
 });
 
 async function shutdown(signal: string) {
-  console.info('Shutting down Video Studio worker', { signal });
+  workerLog('info', 'worker.shutdown', { signal });
   await worker.close();
   await videoQueue.close();
   await connection.quit();
@@ -133,9 +176,16 @@ async function shutdown(signal: string) {
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
-worker.waitUntilReady().then(() => {
-  console.info('Video Studio worker is ready');
+worker.waitUntilReady().then(async () => {
+  await videoQueue.add('prune-render-retention', { retentionJob: true }, {
+    jobId: 'ada-render-retention-daily',
+    repeat: { every: 24 * 60 * 60 * 1000 },
+    removeOnComplete: { age: 86400, count: 5 },
+    removeOnFail: { age: 604800, count: 20 }
+  });
+  workerLog('info', 'retention.schedule_ready', { intervalHours: 24 });
+  workerLog('info', 'worker.ready', { concurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism())), cpuCount: os.availableParallelism() });
 }).catch((error: unknown) => {
-  console.error('Video Studio worker failed to start', error);
+  workerLog('error', 'worker.start_failed', { error: error instanceof Error ? error.message : String(error) });
   process.exit(1);
 });

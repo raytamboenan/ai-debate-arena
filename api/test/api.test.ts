@@ -19,6 +19,7 @@ const testConfig: AppConfig = {
   jwtIssuer: 'ada-test-issuer',
   jwtAudience: 'ada-test-audience',
   corsOrigins: ['http://localhost:5500'],
+  opsMetricsToken: undefined,
   s3Endpoint: 'http://localhost:9000',
   s3Region: 'us-east-1',
   s3Bucket: 'ada-test',
@@ -96,6 +97,21 @@ function createFakeService() {
     },
     async getJob() {
       return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'queued' };
+    },
+    async getJobEvents(_ownerId: string, jobId: string) {
+      return { events: [{ eventId: 'event-1', jobId, type: 'segment_completed', severity: 'info' }] };
+    },
+    async getOperationalMetrics() {
+      return {
+        service: 'ada-video-studio',
+        sampledAt: '2026-12-08T00:00:00.000Z',
+        queue: { waiting: 1, active: 2, failed: 0 },
+        renderJobs: [],
+        renderSegments: [],
+        staleRunningRenderJobs: 0,
+        eventsLast24Hours: 3,
+        renderAssetCache: null
+      };
     },
     async cancelJob() {
       return { jobId: 'c0a80101-0000-4000-8000-000000000002', status: 'cancelled' };
@@ -196,6 +212,62 @@ test('preview endpoint requires an explicitly configured render worker', async (
     });
     assert.equal(response.statusCode, 503);
     assert.equal(response.json().error.code, 'RENDER_ENGINE_UNAVAILABLE');
+  } finally {
+    await app.close();
+  }
+});
+
+test('render job event route is authenticated and returns owner-scoped event history', async () => {
+  const { app, authorization } = await makeApp();
+  try {
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/api/v1/render-jobs/c0a80101-0000-4000-8000-000000000002/events'
+    });
+    assert.equal(denied.statusCode, 401);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/render-jobs/c0a80101-0000-4000-8000-000000000002/events',
+      headers: { authorization }
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().events[0].type, 'segment_completed');
+  } finally {
+    await app.close();
+  }
+});
+
+test('internal metrics stay hidden unless a valid operations token is configured', async () => {
+  const disabled = await makeApp();
+  try {
+    const response = await disabled.app.inject({ method: 'GET', url: '/internal/metrics' });
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().error.code, 'METRICS_NOT_ENABLED');
+  } finally {
+    await disabled.app.close();
+  }
+
+  const token = 'ops-test-token-that-is-longer-than-thirty-two-characters';
+  const app = await buildApp({
+    config: { ...testConfig, opsMetricsToken: token },
+    service: createFakeService()
+  });
+  try {
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/internal/metrics',
+      headers: { 'x-ops-token': 'incorrect-token' }
+    });
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.json().error.code, 'METRICS_UNAUTHORIZED');
+    const allowed = await app.inject({
+      method: 'GET',
+      url: '/internal/metrics',
+      headers: { 'x-ops-token': token }
+    });
+    assert.equal(allowed.statusCode, 200);
+    assert.equal(allowed.json().queue.active, 2);
+    assert.equal(allowed.json().eventsLast24Hours, 3);
   } finally {
     await app.close();
   }
