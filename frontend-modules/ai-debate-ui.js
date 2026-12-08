@@ -68,7 +68,7 @@
     var topicReady = topic.length >= 8;
     button.disabled = !(authReady && engineReady && topicReady);
     button.textContent = !authReady
-      ? 'Backend / login belum terhubung'
+      ? 'Backend / sesi belum terhubung'
       : !engineReady
         ? 'Engine AI belum siap'
         : !topicReady
@@ -91,11 +91,11 @@
 
     if (!authReady) {
       status.className = 'status-pill status-ai-pending';
-      status.innerHTML = '<span></span> LOGIN / BACKEND BELUM SIAP';
-      $('ai-readiness-title').textContent = configured ? 'Identity provider belum terhubung' : 'Backend belum dikonfigurasi';
+      status.innerHTML = '<span></span> SESI / BACKEND BELUM SIAP';
+      $('ai-readiness-title').textContent = configured ? 'Sesi tamu belum aktif' : 'Backend belum dikonfigurasi';
       $('ai-readiness-message').textContent = configured
-        ? 'Hubungkan identity provider agar browser dapat memperoleh access token. Token tidak disimpan di localStorage.'
-        : 'Konfigurasikan alamat backend AI Debate dan identity provider terlebih dahulu.';
+        ? 'Sesi tamu aman sedang disiapkan. Jika belum aktif, gunakan tombol Sesi Tamu di bagian atas halaman.'
+        : 'Konfigurasikan alamat backend AI Debate terlebih dahulu.';
     } else if (config && config.enabled) {
       status.className = 'status-pill status-ai-ready';
       status.innerHTML = '<span></span> ENGINE SIAP';
