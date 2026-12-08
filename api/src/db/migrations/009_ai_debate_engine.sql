@@ -73,6 +73,12 @@ CREATE TABLE IF NOT EXISTS ai_debate_provider_calls (
 CREATE INDEX IF NOT EXISTS idx_ai_debate_provider_calls_match
   ON ai_debate_provider_calls (match_id, started_at);
 
+CREATE INDEX IF NOT EXISTS idx_ai_debate_provider_calls_started_at
+  ON ai_debate_provider_calls (started_at);
+
+CREATE INDEX IF NOT EXISTS idx_ai_debate_matches_active_status
+  ON ai_debate_matches (status) WHERE status IN ('queued', 'running', 'moderating', 'final_exchange', 'closing', 'judging');
+
 CREATE TABLE IF NOT EXISTS ai_debate_turns (
   turn_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   match_id UUID NOT NULL REFERENCES ai_debate_matches(match_id) ON DELETE CASCADE,
