@@ -4,7 +4,7 @@ import os from 'node:os';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { buildCaptionCues, toSrt } from './captions.js';
-import { validateRenderInput, validateRenderedFile } from './quality.js';
+import { validateRenderInput, validateRenderOutputs } from './quality.js';
 import { compositionDuration } from './timeline.js';
 import type { ListenerReactionAsset, MusicBedAsset, RendererAsset, RendererInput } from './types.js';
 import { buildSceneTimeline } from './timeline.js';
@@ -19,7 +19,7 @@ export type RenderRequest = Omit<RendererInput, 'assets' | 'listenerReactions' |
 export async function renderToMp4(
   request: RenderRequest,
   onProgress: (progress: number) => Promise<void> = async () => undefined
-): Promise<{ mp4Path: string; srtPath: string; thumbnailPath: string; durationInFrames: number; sizeBytes: number }> {
+): Promise<{ mp4Path: string; srtPath: string; thumbnailPath: string; durationInFrames: number; sizeBytes: number; qualityReport: Awaited<ReturnType<typeof validateRenderOutputs>> }> {
   const temporary = await import('node:fs/promises').then((fs) => fs.mkdtemp(path.join(os.tmpdir(), 'ada-remotion-')));
   const publicDir = path.join(temporary, 'public');
   await mkdir(publicDir, { recursive: true });
@@ -110,9 +110,16 @@ export async function renderToMp4(
       frame: Math.min(90, durationInFrames - 1),
       inputProps
     });
-    const { sizeBytes } = await validateRenderedFile(mp4Path);
+    await onProgress(96);
+    const qualityReport = await validateRenderOutputs({
+      mp4Path,
+      thumbnailPath,
+      srtPath,
+      expectedDurationInFrames: durationInFrames,
+      captionsRequired: request.captionsEnabled
+    });
     await onProgress(100);
-    return { mp4Path, srtPath, thumbnailPath, durationInFrames, sizeBytes };
+    return { mp4Path, srtPath, thumbnailPath, durationInFrames, sizeBytes: qualityReport.video.sizeBytes, qualityReport };
   } finally {
     const entries = await readdir(temporary).catch(() => []);
     if (entries.length) await rm(temporary, { recursive: true, force: true });

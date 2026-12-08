@@ -50,22 +50,28 @@
 | Final listener reaction preflight | Every final listener scene resolves to its assigned avatar/expression clip | API CI passed |
 | Cinematic timeline and camera | Overlap-aware transitions, scene duration, camera motion, split-screen presets | API CI passed |
 | Studio listener controls | Listener expression, upload metadata, rights attestation, camera controls | Frontend CI passed |
-| Music bed upload contract | MP3/WAV allowlist, license type, rights attestation, attribution | API CI pending |
-| Speech-aware music ducking | Voice scene ranges, attack/release envelope, fade-in/out | Renderer unit tests, CI pending |
-| Voice gain and Studio audio controls | Voice/music level, ducking depth, attack/release settings | Frontend CI pending |
-| Real audio playback and loudness QA | MP3/WAV fixtures, clipping, intelligibility, AAC output | Requires render fixture |
+| Music bed upload contract | MP3/WAV allowlist, license type, rights attestation, attribution | API CI passed |
+| Speech-aware music ducking | Voice scene ranges, attack/release envelope, fade-in/out | API CI passed |
+| Voice gain and Studio audio controls | Voice/music level, ducking depth, attack/release settings | Frontend CI passed |
+| Synthetic audio playback and loudness QA | FFmpeg H.264/AAC fixture, full decode, silence/clipping guardrails | Phase 8 CI pending |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
+| Master output metadata | MP4/H.264/AAC, 1080p30, pixel format, duration, audio/video sync | Phase 8 CI pending |
+| Full media decode | FFmpeg decode of both video and audio streams | Phase 8 CI pending |
+| Thumbnail integrity | PNG structure and 1920×1080 dimensions | Phase 8 CI pending |
+| Subtitle integrity | SRT line breaks, cue ordering, timestamps, timeline bounds | Phase 8 CI pending |
+| Render quality report | Quality-check stage, persisted pass report, fail-closed publication | Phase 8 CI pending |
+| Real-provider visual/listening sign-off | Indonesian/English avatars, lip-sync, dialogue, music, subtitles, judge overlays | Manual review required |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
 | Production quotas and provider spend | Requires configured providers and budgets | Not yet validated |
-| API Docker image packaging | Container build in GitHub Actions | Pending |
+| API Docker image packaging | Container build in GitHub Actions | Phase 7 PR CI passed |
 
 ## Release blockers found during QA
 
 The response score-card, final verdict, listener reaction, cinematic camera, and audio-mix foundations are implemented. The remaining production blockers are:
 
-1. **Audio end-to-end QA:** the MP3/WAV music-bed upload contract, voice gain, speech-aware ducking, attack/release, and music fades are implemented. Real rendered fixtures still need loudness, clipping, intelligibility, and AAC playback validation.
-2. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
+1. **Real audio quality:** the audio mix and automated technical checks are implemented. Real provider output still needs listening tests for voice intelligibility, ducking smoothness, loudness consistency, and perceived quality.
+2. **Real-media sign-off:** Phase 8 adds automated MP4 metadata inspection, full FFmpeg decode, audio silence/clipping guardrails, audio/video duration checks, PNG thumbnail checks, SRT validation, and a fail-closed quality stage. Synthetic fixtures validate the tooling; real Indonesian/English provider renders still need human visual and listening approval.
 3. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
 4. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, listener reaction quality, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
 5. **Production infrastructure:** a trusted identity provider, managed PostgreSQL/Redis/object storage, TLS, secret management, backups, monitoring, quotas, retention policy, and operational alerts are not configured by repository code alone.

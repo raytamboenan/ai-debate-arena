@@ -215,3 +215,12 @@
 .studio-audio-summary{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid #e2e7f0;border-radius:8px;background:#fff;color:#758198;font-size:7px;line-height:1.45}
 .studio-audio-summary span:before{content:"•";margin-right:6px;color:#5c65c9}
 @media(max-width:680px){.studio-audio-timing{grid-template-columns:1fr}}
+
+
+/* Phase 8 · final render quality report */
+.studio-quality-report{display:flex;flex-direction:column;gap:5px;margin:10px 0;padding:10px 12px;border:1px solid #b8dfcf;border-radius:9px;background:#f2faf6;color:#285b47;font-size:8px;line-height:1.5}
+.studio-quality-report strong{font-size:8px;letter-spacing:.08em}
+.studio-quality-report span{color:#4b6d60}
+.studio-quality-report small{color:#9a4b4b;font-size:7px}
+.studio-quality-failed{border-color:#efcaca;background:#fff6f6;color:#9a3535}
+.studio-quality-failed span{color:#8b4c4c}
