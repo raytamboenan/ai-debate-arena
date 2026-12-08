@@ -207,6 +207,7 @@ test('Studio displays the final video QA report and quality-check failure detail
     status: 'completed',
     stage: 'completed',
     progress: 100,
+    segments: { total: 5, completed: 5 },
     result: {
       qualityReport: {
         status: 'passed',
@@ -222,7 +223,8 @@ test('Studio displays the final video QA report and quality-check failure detail
   assert.match(app.rootElement.innerHTML, /FINAL VIDEO QA · PASSED/);
   assert.match(app.rootElement.innerHTML, /H\.264 · AAC · 1920×1080 · 30 FPS/);
   assert.match(app.rootElement.innerHTML, /Audio peak -1\.2 dBFS · 24 subtitle cues/);
-  assert.match(app.rootElement.innerHTML, /Phase 8 · QA/);
+  assert.match(app.rootElement.innerHTML, /Phase 9 · Resumable/);
+  assert.match(app.rootElement.innerHTML, /5\/5 segments/);
 
   saved.projects[0].renderJob = {
     status: 'failed',
