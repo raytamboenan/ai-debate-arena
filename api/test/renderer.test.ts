@@ -49,7 +49,7 @@ test('preview selects opening, a speaker segment, and judge reveal', () => {
     { sceneId: 'closing', kind: 'closing', title: 'Closing', shotId: 'wide', durationMs: 1000 }
   ];
   const preview = normalizeScenes(scenes, {}, true);
-  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'judge-reveal']);
+  assert.deepEqual(preview.map((scene) => scene.kind), ['opening', 'speaker', 'judge-reveal', 'verdict']);
 });
 
 test('final render requires verified lip-sync while preview can disclose an unverified clip', () => {
