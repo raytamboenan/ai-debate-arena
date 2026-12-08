@@ -83,3 +83,32 @@ test('render duration guardrail rejects debates beyond the configured production
       'code' in error && error.code === 'RENDER_DURATION_LIMIT')
   );
 });
+
+test('durable completion callback preserves checkpoints across a worker restart', async () => {
+  const plan = buildRenderSegments(1800, 900);
+  const checkpoints = new Map<number, string>();
+  await assert.rejects(
+    renderPendingSegments(
+      plan.segments,
+      new Map(),
+      async (segment) => {
+        if (segment.index === 1) throw new Error('worker stopped');
+        return 'segment-' + segment.index;
+      },
+      { onCompleted: (segment, output) => { checkpoints.set(segment.index, output); } }
+    ),
+    /worker stopped/
+  );
+  const renderedAfterRestart: number[] = [];
+  const resumed = await renderPendingSegments(
+    plan.segments,
+    checkpoints,
+    async (segment) => {
+      renderedAfterRestart.push(segment.index);
+      return 'segment-' + segment.index;
+    }
+  );
+  assert.deepEqual(renderedAfterRestart, [1]);
+  assert.equal(resumed.size, 2);
+});
+
