@@ -378,7 +378,10 @@ export const RemotionRoot: React.FC = () => <Composition
     title: 'AI Debate Arena', teamA: 'Team A', teamB: 'Team B',
     avatarAssignments: { A: '', B: '' },
     scenes: [{ sceneId: 'opening', kind: 'opening', title: 'Arena opening', shotId: 'establishing-wide', durationMs: 10000 }],
-    assets: [], listenerReactions: [], musicBed: null, audioMix: {\n      musicEnabled: true, musicLevel: 0, voiceLevel: 1, duckingEnabled: true,\n      duckingDepth: 0.75, attackMs: 250, releaseMs: 650, fadeInMs: 1200, fadeOutMs: 1800\n    }, captionsEnabled: true, musicLevel: 0, preview: true,
+    assets: [], listenerReactions: [], musicBed: null, audioMix: {
+      musicEnabled: true, musicLevel: 0, voiceLevel: 1, duckingEnabled: true,
+      duckingDepth: 0.75, attackMs: 250, releaseMs: 650, fadeInMs: 1200, fadeOutMs: 1800
+    }, captionsEnabled: true, musicLevel: 0, preview: true,
     responseJudgeCards: [],
     finalVerdict: {
       status: 'pending', requiredJudgeCount: 5, judgeCount: 0, winner: null,
