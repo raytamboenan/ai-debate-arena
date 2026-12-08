@@ -19,7 +19,7 @@
 
   const $ = (id) => document.getElementById(id);
   const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
-  const views = ['mode-select', 'setup', 'ai-setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
+  const views = ['mode-select', 'setup', 'ai-setup', 'ai-debate', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
   // Must be initialized before loadData(), which may migrate legacy matches.
   let migrationNeeded = false;
   let data = loadData();
@@ -140,7 +140,7 @@
   function setView(view) {
     activeView = view;
     if (view === 'setup') activeMode = 'manual';
-    if (view === 'ai-setup') activeMode = 'ai';
+    if (view === 'ai-setup' || view === 'ai-debate') activeMode = 'ai';
     const modeSelection = view === 'mode-select';
     views.forEach((name) => $(name + '-view').classList.toggle('hidden', name !== view));
     $('hero-strip').classList.toggle('hidden', !['setup', 'history'].includes(view));
@@ -148,11 +148,13 @@
     $('main-nav').classList.toggle('hidden', modeSelection);
     $('topbar-right').classList.toggle('hidden', modeSelection);
     $('app-footer').classList.toggle('hidden', modeSelection);
-    $('nav-arena').classList.toggle('active', ['setup', 'ai-setup', 'debate', 'judging', 'results'].includes(view));
+    $('nav-arena').classList.toggle('active', ['setup', 'ai-setup', 'ai-debate', 'debate', 'judging', 'results'].includes(view));
     $('nav-history').classList.toggle('active', view === 'history');
     if ($('nav-video-studio')) $('nav-video-studio').classList.toggle('active', view === 'video-studio');
     $('nav-mode-select').classList.toggle('active', modeSelection);
     if (view === 'setup') renderSetup();
+    if (view === 'ai-setup' && window.ADAAIDebateUI) window.ADAAIDebateUI.renderSetup();
+    if (view === 'ai-debate' && window.ADAAIDebateUI) window.ADAAIDebateUI.renderMatch();
     if (view === 'debate') renderDebate();
     if (view === 'judging') renderJudging();
     if (view === 'results') renderResults();
@@ -806,6 +808,9 @@ ${transcript}`;
   });
   $('nav-mode-select').addEventListener('click', () => setView('mode-select'));
   $('ai-back-to-mode').addEventListener('click', () => setView('mode-select'));
+  $('ai-match-back').addEventListener('click', () => setView('ai-setup'));
+  $('ai-match-mode-select').addEventListener('click', () => setView('mode-select'));
+  if (window.ADAAIDebateUI) window.ADAAIDebateUI.setNavigator(setView);
   $('resume-match-button').addEventListener('click', resumeCurrentMatch);
   $('brand-home').addEventListener('click', (event) => { event.preventDefault(); setView('mode-select'); });
   $('nav-history').addEventListener('click', () => setView('history'));
