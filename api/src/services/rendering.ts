@@ -249,7 +249,8 @@ export class VideoRenderService {
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, preview);
     const rows = await this.loadAssets(ownerId, projectId);
     const judging = await this.loadJudgeData(ownerId, project);
-    const avatarAssignments = this.avatarAssignments(project.config);\n    this.preflight(scenes, rows, preview, avatarAssignments);
+    const avatarAssignments = this.avatarAssignments(project.config);
+    this.preflight(scenes, rows, preview, avatarAssignments);
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
       const audioRows = rows.filter((row) => row.kind === 'voice_audio');
