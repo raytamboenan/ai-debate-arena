@@ -230,7 +230,7 @@ This is the target structure, not a claim that these directories already exist. 
 
 **Current QA findings**
 - Fixed the legacy localStorage migration initialization bug and added localStorage/backup regression coverage.
-- Corrected preview scene selection so the short preview includes opening, speaker, and judge reveal.
+- Corrected preview scene selection so the short preview includes opening, speaker, judge reveal, and final verdict.
 - Corrected lip-sync metadata propagation and require verified lip-sync for final MP4 exports; preview-only unverified clips are explicitly labelled.
 - Integrated per-response five-judge score cards into Remotion using the latest response-hash-matched backend batch, with snapshot fallback for manual/offline evaluations.
 - Integrated the existing five-judge match-level scores, rationales, per-judge decisions, criterion averages, and Team A-vs-Team B final verdict. A winner is shown only when exactly five completed and valid final judges are present.
