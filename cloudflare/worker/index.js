@@ -681,38 +681,43 @@ async function runFinalJudges(env, match, turns, judges) {
   const createStatements = JUDGE_IDS.map((judgeId) => env.DB.prepare(
     "INSERT OR IGNORE INTO ai_debate_final_judges (evaluation_id, match_id, judge_id, model, status, attempt_count, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)"
   ).bind(crypto.randomUUID(), match.match_id, judgeId, env.AI_MODEL || DEFAULT_MODEL, nowIso(), nowIso()));
+  const judgingAt = nowIso();
   createStatements.push(env.DB.prepare(
     "UPDATE ai_debate_matches SET status = 'judging', updated_at = ? WHERE match_id = ?"
-  ).bind(nowIso(), match.match_id));
+  ).bind(judgingAt, match.match_id));
+  createStatements.push(env.DB.prepare(
+    "UPDATE ai_debate_final_judges SET status = 'running', attempt_count = attempt_count + 1, error_message = NULL, updated_at = ? WHERE match_id = ? AND status != 'completed'"
+  ).bind(judgingAt, match.match_id));
   await env.DB.batch(createStatements);
   match.status = "judging";
-  match.updated_at = nowIso();
+  match.updated_at = judgingAt;
 
-  for (let index = 0; index < JUDGE_IDS.length; index += 1) {
-    const judgeId = JUDGE_IDS[index];
-    let judge = judges.find((item) => item.judge_id === judgeId);
-    if (!judge) {
-      judge = {
+  for (const judgeId of JUDGE_IDS) {
+    if (!judges.some((item) => item.judge_id === judgeId)) {
+      judges.push({
         evaluation_id: crypto.randomUUID(),
         match_id: match.match_id,
         judge_id: judgeId,
         model: env.AI_MODEL || DEFAULT_MODEL,
         status: "pending",
         attempt_count: 0,
-        created_at: nowIso(),
-        updated_at: nowIso()
-      };
-      judges.push(judge);
+        created_at: judgingAt,
+        updated_at: judgingAt
+      });
     }
-    if (judge.status === "completed") continue;
+  }
+  for (const judge of judges) {
+    if (judge.status !== "completed") {
+      judge.status = "running";
+      judge.attempt_count = Number(judge.attempt_count || 0) + 1;
+      judge.updated_at = judgingAt;
+    }
+  }
 
-    const runningAt = nowIso();
-    await env.DB.prepare(
-      "UPDATE ai_debate_final_judges SET status = 'running', attempt_count = attempt_count + 1, error_message = NULL, updated_at = ? WHERE match_id = ? AND judge_id = ?"
-    ).bind(runningAt, match.match_id, judgeId).run();
-    judge.status = "running";
-    judge.attempt_count = Number(judge.attempt_count || 0) + 1;
-    judge.updated_at = runningAt;
+  for (let index = 0; index < JUDGE_IDS.length; index += 1) {
+    const judgeId = JUDGE_IDS[index];
+    const judge = judges.find((item) => item.judge_id === judgeId);
+    if (judge.status === "completed") continue;
 
     const systemPrompt = [
       judgeLenses[index],
