@@ -59,6 +59,8 @@ jobs:
       run:
         working-directory: cloudflare
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
       - name: Check deployment credentials
         id: credentials
         env:
@@ -73,9 +75,6 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Checkout
-        if: steps.credentials.outputs.configured == 'true'
-        uses: actions/checkout@v4
       - name: Setup Node.js
         if: steps.credentials.outputs.configured == 'true'
         uses: actions/setup-node@v4
