@@ -36,15 +36,15 @@
 | Missing speaker audio/avatar | Renderer preflight test | Existing coverage |
 | Missing moderator narration | Renderer preflight test | Existing coverage |
 | Caption timing and SRT output | Renderer unit test | Existing coverage |
-| Preview scene selection | Renderer unit test | API CI pending |
-| Final-render lip-sync verification | Renderer unit test and preflight | API CI pending |
-| Response-level five-judge score card | Judge data normalization and Remotion reveal | New tests, CI pending |
-| Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | New tests, CI pending |
-| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | New test, CI pending |
+| Preview scene selection | Renderer unit test | API CI passed |
+| Final-render lip-sync verification | Renderer unit test and preflight | API CI passed |
+| Response-level five-judge score card | Judge data normalization, response-hash freshness, and Remotion reveal | API CI passed |
+| Final verdict score comparison | Exactly-five-completed gate, per-judge totals, rationale, criterion averages | API CI passed |
+| Preview verdict reveal | Opening + speaker + response judge + final verdict scene selection | API CI passed |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
-| Production quotas and provider spend | Requires configured providers and budgets | Not yet validated |
+| Production quotas and provider spend | Requires configured providers and budgets | Not yet validated |\n| API Docker image packaging | Container build in GitHub Actions | Pending |
 
 ## Release blockers found during QA
 
