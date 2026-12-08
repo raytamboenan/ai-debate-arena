@@ -310,6 +310,15 @@ export class VideoRenderService {
       let musicBed: { audioSourcePath: string; durationMs: number } | null = null;
       const musicBedRow = music.enabled === false ? undefined : rows.find((row) => row.kind === 'music_bed');
       if (musicBedRow) {
+        const licenseType = musicBedRow.metadata.licenseType;
+        if ((musicBedRow.content_type !== 'audio/wav' && musicBedRow.content_type !== 'audio/mpeg') ||
+            musicBedRow.metadata.rightsConfirmed !== true ||
+            (licenseType !== 'owned' && licenseType !== 'licensed' && licenseType !== 'public-domain')) {
+          throw Object.assign(new Error('The selected music bed is missing an approved audio format or rights attestation.'), {
+            statusCode: 409,
+            code: 'MUSIC_BED_RIGHTS_INVALID'
+          });
+        }
         const extension = musicBedRow.content_type === 'audio/wav' ? '.wav' : '.mp3';
         const audioSourcePath = path.join(temporary, musicBedRow.asset_id + '-music' + extension);
         await writeFile(audioSourcePath, await this.storage.getObject(musicBedRow.object_key));
