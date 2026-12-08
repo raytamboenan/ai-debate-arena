@@ -253,18 +253,7 @@ async function healthReady(request, env) {
   }, ready ? 200 : 503);
 }
 
-async function getMatchSnapshot(env, ownerId, matchId) {
-  const row = await env.DB.prepare(
-    "SELECT * FROM ai_debate_matches WHERE match_id = ? AND owner_id = ?"
-  ).bind(matchId, ownerId).first();
-  if (!row) throw new HttpError(404, "MATCH_NOT_FOUND", "Pertandingan tidak ditemukan.");
-
-  const [turnRows, reviewRows, judgeRows] = await Promise.all([
-    env.DB.prepare("SELECT * FROM ai_debate_turns WHERE match_id = ? ORDER BY sequence_number ASC").bind(matchId).all(),
-    env.DB.prepare("SELECT * FROM ai_debate_round_reviews WHERE match_id = ? ORDER BY round_number ASC").bind(matchId).all(),
-    env.DB.prepare("SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END").bind(matchId).all()
-  ]);
-
+function buildMatchSnapshot(row, turnRows, reviewRows, judgeRows) {
   return {
     matchId: row.match_id,
     topic: row.topic,
@@ -286,7 +275,7 @@ async function getMatchSnapshot(env, ownerId, matchId) {
     startedAt: row.started_at,
     completedAt: row.completed_at,
     finalVerdict: parseJson(row.final_verdict_json, null),
-    turns: (turnRows.results || []).map((turn) => ({
+    turns: turnRows.map((turn) => ({
       turnId: turn.turn_id,
       round: turn.round_number,
       stage: turn.stage,
@@ -297,7 +286,7 @@ async function getMatchSnapshot(env, ownerId, matchId) {
       claimsRequiringVerification: parseJson(turn.claims_requiring_verification_json, []),
       createdAt: turn.created_at
     })),
-    roundReviews: (reviewRows.results || []).map((review) => ({
+    roundReviews: reviewRows.map((review) => ({
       round: review.round_number,
       modelDecision: review.model_decision,
       effectiveDecision: review.effective_decision,
@@ -308,7 +297,7 @@ async function getMatchSnapshot(env, ownerId, matchId) {
       decisionOverridden: Boolean(review.decision_overridden),
       createdAt: review.created_at
     })),
-    judges: (judgeRows.results || []).map((judge) => ({
+    judges: judgeRows.map((judge) => ({
       judgeId: judge.judge_id,
       model: judge.model,
       status: judge.status,
@@ -321,6 +310,20 @@ async function getMatchSnapshot(env, ownerId, matchId) {
       completedAt: judge.completed_at
     }))
   };
+}
+
+async function getMatchSnapshot(env, ownerId, matchId) {
+  const row = await env.DB.prepare(
+    "SELECT * FROM ai_debate_matches WHERE match_id = ? AND owner_id = ?"
+  ).bind(matchId, ownerId).first();
+  if (!row) throw new HttpError(404, "MATCH_NOT_FOUND", "Pertandingan tidak ditemukan.");
+
+  const [turnResult, reviewResult, judgeResult] = await env.DB.batch([
+    env.DB.prepare("SELECT * FROM ai_debate_turns WHERE match_id = ? ORDER BY sequence_number ASC").bind(matchId),
+    env.DB.prepare("SELECT * FROM ai_debate_round_reviews WHERE match_id = ? ORDER BY round_number ASC").bind(matchId),
+    env.DB.prepare("SELECT * FROM ai_debate_final_judges WHERE match_id = ? ORDER BY CASE judge_id WHEN 'logic-specialist' THEN 1 WHEN 'evidence-specialist' THEN 2 WHEN 'rebuttal-specialist' THEN 3 WHEN 'strategy-specialist' THEN 4 WHEN 'clarity-specialist' THEN 5 ELSE 6 END").bind(matchId)
+  ]);
+  return buildMatchSnapshot(row, turnResult.results || [], reviewResult.results || [], judgeResult.results || []);
 }
 
 async function listMatches(env, ownerId, limit) {
