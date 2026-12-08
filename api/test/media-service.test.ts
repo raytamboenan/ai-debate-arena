@@ -48,6 +48,21 @@ const approvedAvatar: MediaAvatarProfile = {
   status: 'available'
 };
 
+const approvedVoiceB: MediaVoiceProfile = {
+  ...approvedVoice,
+  id: 'voice-approved-b',
+  providerVoiceId: 'provider-voice-02',
+  name: 'Indonesian Analytical',
+  roles: ['team']
+};
+
+const approvedAvatarB: MediaAvatarProfile = {
+  ...approvedAvatar,
+  id: 'avatar-approved-b',
+  providerAvatarId: 'provider-avatar-02',
+  name: 'Studio Presenter B'
+};
+
 function service(options: {
   tts?: TTSProviderConfig | null;
   avatar?: AvatarProviderConfig | null;
@@ -97,7 +112,7 @@ test('sample profiles cannot unlock provider generation even when provider endpo
   assert.equal(config.moderatorGenerationEnabled, false);
 });
 
-test('approved provider catalogs unlock only the capabilities supported by the configured profiles', () => {
+test('one approved speaker profile is insufficient to enable a two-team avatar debate', () => {
   const config = service({
     tts: ttsConfig,
     avatar: avatarConfig,
@@ -107,10 +122,28 @@ test('approved provider catalogs unlock only the capabilities supported by the c
     dailyBudgetUsd: 20
   }).getConfiguration();
   assert.equal(config.voicePreviewEnabled, true);
+  assert.equal(config.speakerGenerationEnabled, false);
+  assert.equal(config.moderatorGenerationEnabled, true);
+  assert.equal(config.teamVoiceProfileCount, 1);
+  assert.equal(config.avatarCatalogCount, 1);
+});
+
+test('two distinct approved team voices and avatars unlock speaker generation', () => {
+  const config = service({
+    tts: ttsConfig,
+    avatar: avatarConfig,
+    voices: [approvedVoice, approvedVoiceB],
+    avatars: [approvedAvatar, approvedAvatarB],
+    maxJobCostUsd: 2,
+    dailyBudgetUsd: 20
+  }).getConfiguration();
+  assert.equal(config.voicePreviewEnabled, true);
   assert.equal(config.speakerGenerationEnabled, true);
   assert.equal(config.moderatorGenerationEnabled, true);
-  assert.equal(config.voiceCatalogCount, 1);
-  assert.equal(config.avatarCatalogCount, 1);
+  assert.equal(config.voiceCatalogCount, 2);
+  assert.equal(config.teamVoiceProfileCount, 2);
+  assert.equal(config.moderatorVoiceProfileCount, 1);
+  assert.equal(config.avatarCatalogCount, 2);
 });
 
 test('public media catalog omits provider-side identifiers and credentials', () => {
