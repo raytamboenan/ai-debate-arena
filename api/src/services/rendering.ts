@@ -512,7 +512,7 @@ export class VideoRenderService {
           },
           onSegmentReused: async (segment) => {
             await this.pool.query(
-              'UPDATE render_segments SET updated_at=NOW() WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3 AND status=\'completed\'',
+              'UPDATE render_segments SET expires_at=NOW()+INTERVAL \'7 days\',updated_at=NOW() WHERE job_id=$1 AND owner_id=$2 AND segment_index=$3 AND status=\'completed\'',
               [jobId, ownerId, segment.index]
             );
             await this.recordEvent(jobId, ownerId, 'segment_reused', 'info', 'Verified render segment reused from a previous attempt.', {
