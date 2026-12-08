@@ -28,7 +28,7 @@
   }
 
   function configured() {
-    return Boolean(config.clientId && config.authorizationEndpoint && config.tokenEndpoint && config.redirectUri);
+    return Boolean(config.issuer && config.clientId && config.authorizationEndpoint && config.tokenEndpoint && config.redirectUri);
   }
 
   function randomString(byteLength) {
@@ -145,6 +145,13 @@
       var idClaims = decodeJwtPayload(payload.id_token);
       if (!idClaims || idClaims.nonce !== expectedNonce) {
         throw new Error('Validasi nonce OIDC gagal. Silakan mulai login kembali.');
+      }
+      if (config.issuer && idClaims.iss !== config.issuer) {
+        throw new Error('Issuer pada ID token tidak sesuai dengan konfigurasi.');
+      }
+      var audiences = Array.isArray(idClaims.aud) ? idClaims.aud : [idClaims.aud];
+      if (audiences.indexOf(config.clientId) < 0) {
+        throw new Error('Audience pada ID token tidak sesuai dengan client ID.');
       }
     }
 
