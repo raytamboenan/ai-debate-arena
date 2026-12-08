@@ -44,3 +44,11 @@ test('users can return to the mode selector without deleting saved matches', () 
   assert.match(appSource, /\$\('nav-mode-select'\)\.addEventListener\('click', \(\) => setView\('mode-select'\)\)/);
   assert.match(appSource, /function chooseMode\(mode\)/);
 });
+
+test('manual debate enforces at least five adaptive rounds', () => {
+  assert.match(appSource, /const MIN_ROUNDS = 5;/);
+  assert.match(appSource, /const MAX_ROUNDS = 10;/);
+  assert.match(appSource, /const MAX_TURNS = MAX_ROUNDS \* 2;/);
+  assert.match(appSource, /minimal 5 respons/);
+  assert.match(indexSource, /Dynamic exchange · 5–10 rounds/);
+});
