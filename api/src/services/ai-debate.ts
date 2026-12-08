@@ -347,6 +347,7 @@ export class AIDebateService {
       await client.query('BEGIN');
       await client.query('INSERT INTO app_users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [ownerId]);
       await client.query('SELECT user_id FROM app_users WHERE user_id = $1 FOR UPDATE', [ownerId]);
+      await client.query('SELECT guard_id FROM ai_debate_budget_guard WHERE guard_id = 1 FOR UPDATE');
 
       const existing = await client.query<{ match_id: string; request_hash: string }>(
         'SELECT match_id, request_hash FROM ai_debate_matches WHERE owner_id = $1 AND idempotency_key = $2 FOR UPDATE',
@@ -360,8 +361,8 @@ export class AIDebateService {
         matchId = row.match_id;
       } else {
         const spent = await client.query<{ total: string }>(
-          "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE owner_id = $1 AND operation = 'ai_debate_match' AND created_at >= date_trunc('day', NOW())",
-          [ownerId]
+          "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE operation = 'ai_debate_match' AND created_at >= date_trunc('day', NOW())",
+          []
         );
         const dailySpent = Number(spent.rows[0]?.total || 0);
         if (dailySpent + configuration.estimatedMaxCostUsd > this.limits.dailyBudgetUsd) {
@@ -556,6 +557,7 @@ export class AIDebateService {
     try {
       await client.query('BEGIN');
       await client.query('SELECT user_id FROM app_users WHERE user_id = $1 FOR UPDATE', [ownerId]);
+      await client.query('SELECT guard_id FROM ai_debate_budget_guard WHERE guard_id = 1 FOR UPDATE');
       const existing = await client.query<{ status: string; estimated_max_cost_usd: string }>(
         'SELECT status, estimated_max_cost_usd FROM ai_debate_matches WHERE owner_id = $1 AND match_id = $2 FOR UPDATE',
         [ownerId, matchId]
@@ -565,10 +567,13 @@ export class AIDebateService {
       if (!['failed', 'needs_attention'].includes(match.status)) {
         throw new AppError(409, 'AI_DEBATE_NOT_RETRYABLE', 'Only a failed match can be retried.');
       }
+      if (Number(match.estimated_max_cost_usd) > this.limits.maxMatchCostUsd || this.limits.maxMatchCostUsd <= 0) {
+        throw new AppError(409, 'AI_DEBATE_MATCH_COST_LIMIT', 'The current per-match spending cap no longer permits this retry.');
+      }
 
       const otherReservations = await client.query<{ total: string }>(
-        "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE owner_id = $1 AND operation = 'ai_debate_match' AND ai_debate_match_id <> $2 AND created_at >= date_trunc('day', NOW())",
-        [ownerId, matchId]
+        "SELECT COALESCE(SUM(CASE WHEN status IN ('estimated', 'recorded') THEN COALESCE(actual_cost, estimated_cost, 0) ELSE 0 END), 0)::text AS total FROM provider_usage WHERE operation = 'ai_debate_match' AND ai_debate_match_id <> $1 AND created_at >= date_trunc('day', NOW())",
+        [matchId]
       );
       if (Number(otherReservations.rows[0]?.total || 0) + Number(match.estimated_max_cost_usd) > this.limits.dailyBudgetUsd) {
         throw new AppError(429, 'AI_DEBATE_DAILY_BUDGET_EXCEEDED', 'Retrying this match would exceed the configured daily AI debate budget.');
@@ -751,6 +756,9 @@ export class AIDebateService {
       );
       const row = match.rows[0];
       if (!row || row.status === 'cancelled') throw new AppError(409, 'AI_DEBATE_CANCELLED', 'The debate has been cancelled.');
+      if (Number(row.estimated_max_cost_usd) > this.limits.maxMatchCostUsd || this.limits.maxMatchCostUsd <= 0) {
+        throw new AppError(409, 'AI_DEBATE_MATCH_COST_LIMIT', 'The current per-match spending cap no longer permits another provider call.');
+      }
       const used = await client.query<{ total: string }>(
         'SELECT COALESCE(SUM(estimated_cost_usd), 0)::text AS total FROM ai_debate_provider_calls WHERE match_id = $1',
         [matchId]
