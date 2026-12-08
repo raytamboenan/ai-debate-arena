@@ -429,8 +429,11 @@ async function retryMatch(request, env, ownerId, matchId) {
   if (!["failed", "needs_attention"].includes(row.status)) {
     throw new HttpError(409, "MATCH_NOT_RETRYABLE", "Pertandingan ini belum berada dalam status yang dapat dilanjutkan.");
   }
+  if (Number(row.retry_count || 0) >= 2) {
+    throw new HttpError(429, "MATCH_RETRY_LIMIT", "Batas dua percobaan pemulihan untuk pertandingan ini sudah tercapai.");
+  }
   await env.DB.prepare(
-    "UPDATE ai_debate_matches SET status = 'queued', error_code = NULL, error_message = NULL, updated_at = ? WHERE match_id = ?"
+    "UPDATE ai_debate_matches SET status = 'queued', retry_count = retry_count + 1, error_code = NULL, error_message = NULL, updated_at = ? WHERE match_id = ?"
   ).bind(nowIso(), matchId).run();
   try {
     await env.DEBATE_QUEUE.send({ matchId });
