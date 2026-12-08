@@ -504,7 +504,7 @@ async function runModel(env, systemPrompt, userPrompt, maxTokens, jsonMode = fal
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt }
     ],
-    max_tokens: maxTokens,
+    max_completion_tokens: maxTokens,
     temperature: 0.55
   };
   if (jsonMode) options.response_format = { type: "json_object" };
