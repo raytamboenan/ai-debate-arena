@@ -9,7 +9,7 @@ import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
 import { renderToMp4 } from '../renderer/render.js';
 import { normalizeScenes } from '../renderer/timeline.js';
 import type { RendererAsset, RendererScene } from '../renderer/types.js';
-import { buildFinalVerdict, buildResponseJudgeCard } from '../renderer/judging.js';
+import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
 import { sha256Json } from '../hash.js';
 import { buildEvaluationContext } from './evaluations.js';
 import type { MatchSnapshotInput } from '../schemas.js';
@@ -171,15 +171,7 @@ export class VideoRenderService {
         );
         const expectedHash = sha256Json(context);
         const databaseBatch = batches.get(turn.id);
-        let evaluation: { status?: unknown; judges?: unknown[] } | undefined;
-        if (databaseBatch && databaseBatch.responseHash === expectedHash) {
-          evaluation = databaseBatch;
-        } else {
-          const local = turn.judgeEvaluations;
-          if (local && (!local.responseHash || local.responseHash === expectedHash)) {
-            evaluation = local;
-          }
-        }
+        const evaluation = resolveResponseEvaluation(expectedHash, databaseBatch, turn.judgeEvaluations);
         const speakerName = turn.team === 'A' ? project.snapshot.teamA.name : project.snapshot.teamB.name;
         return buildResponseJudgeCard(turn, evaluation, speakerName);
       })
