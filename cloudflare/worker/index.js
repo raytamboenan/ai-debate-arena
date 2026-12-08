@@ -1023,10 +1023,18 @@ async function handleQueue(batch, env) {
       if (quotaFailure || providerBusy || paidModelRestriction || attempts >= 3) {
         const reason = quotaFailure ? "AI_FREE_QUOTA_REACHED" : (providerBusy ? "AI_PROVIDER_BUSY" : (paidModelRestriction ? "AI_MODEL_NOT_AVAILABLE_ON_FREE" : "WORKER_RETRIES_EXHAUSTED"));
         if (matchId) {
-          await env.DB.prepare(
-            "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = ?, error_message = ?, updated_at = ? WHERE match_id = ? AND status NOT IN ('completed', 'cancelled')"
-          ).bind(reason, messageText.slice(0, 1000), nowIso(), matchId).run();
-          await addEvent(env, matchId, "match.needs_attention", { reason });
+          const failedAt = nowIso();
+          await env.DB.batch([
+            env.DB.prepare(
+              "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = ?, error_message = ?, updated_at = ? WHERE match_id = ? AND status NOT IN ('completed', 'cancelled')"
+            ).bind(reason, messageText.slice(0, 1000), failedAt, matchId),
+            env.DB.prepare(
+              "UPDATE ai_debate_final_judges SET status = 'failed', error_message = ?, updated_at = ? WHERE match_id = ? AND status != 'completed'"
+            ).bind(messageText.slice(0, 1000), failedAt, matchId),
+            env.DB.prepare(
+              "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'match.needs_attention', ?, ?)"
+            ).bind(crypto.randomUUID(), matchId, JSON.stringify({ reason }), failedAt)
+          ]);
         }
         if (quotaFailure || providerBusy || paidModelRestriction) {
           message.ack();
