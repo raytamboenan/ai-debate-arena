@@ -203,6 +203,8 @@
     if (!accessToken || Date.now() >= expiresAt) {
       accessToken = null;
       expiresAt = 0;
+      window.clearTimeout(tokenExpiryTimer);
+      tokenExpiryTimer = null;
       dispatchState();
       throw new Error('Sesi login tidak tersedia atau sudah berakhir. Silakan login kembali.');
     }
