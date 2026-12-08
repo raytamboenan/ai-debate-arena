@@ -107,3 +107,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.deploy.jsonc
+      - name: Verify deployed Worker health
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          API_BASE_URL: https://api.aidebate.filmnest.app
+        run: |
+          set -euo pipefail
+          echo "Checking Worker liveness endpoint..."
+          curl --fail --silent --show-error --retry 18 --retry-delay 5 --retry-all-errors "$API_BASE_URL/health/live"
+          echo
+          echo "Checking Worker readiness and all resource bindings..."
+          curl --fail --silent --show-error --retry 18 --retry-delay 5 --retry-all-errors "$API_BASE_URL/health/ready"
+          echo
