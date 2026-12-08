@@ -66,6 +66,8 @@ Do not change the existing Pages publishing source as part of this backend setup
 
 ## 3. Create Cloudflare resources once
 
+First, open **Workers & Pages → AI → Workers AI** in the Cloudflare dashboard and verify that Workers AI is available on the Free plan. Do not upgrade the account. The Worker uses the configured model binding and does not require an external provider API key. If Cloudflare presents a model license acknowledgement on first use, review and accept it there.
+
 Run these commands from the `cloudflare/` directory after installing Node.js:
 
 ```bash
@@ -87,6 +89,7 @@ Create a custom API token for GitHub Actions. Grant only the account permissions
 - D1: Edit
 - R2 Storage: Edit
 - Queues: Edit
+- Zone: Read, so Wrangler can attach the Worker Custom Domain
 - Account settings: Read, if requested by Wrangler
 
 Use the account that owns the `filmnest.app` zone. Copy the account ID from the Cloudflare dashboard.
