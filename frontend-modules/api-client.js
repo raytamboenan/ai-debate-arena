@@ -28,20 +28,20 @@
     }
 
     const token = await window.ADA_AUTH.getAccessToken();
-    if (!token || typeof token !== 'string') {
+    const cookieAuth = Boolean(window.ADA_AUTH && window.ADA_AUTH.usesCookies);
+    if (!cookieAuth && (!token || typeof token !== 'string')) {
       throw new Error('Sesi login tidak tersedia. Silakan login kembali.');
     }
 
     const settings = options || {};
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {}, {
-      Authorization: 'Bearer ' + token
-    });
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, settings.headers || {});
+    if (token && typeof token === 'string') headers.Authorization = 'Bearer ' + token;
     const response = await fetch(baseUrl + path, Object.assign({
       method: 'GET',
-      credentials: 'omit',
+      credentials: cookieAuth ? 'include' : 'omit',
       cache: 'no-store',
       headers: headers
-    }, settings, { headers: headers }));
+    }, settings, { headers: headers, credentials: cookieAuth ? 'include' : 'omit' }));
     const payload = await response.json().catch(function () { return {}; });
     if (!response.ok) {
       const detail = payload && payload.error && payload.error.message;
