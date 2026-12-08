@@ -8,6 +8,7 @@ import { buildCaptionCues } from './captions.js';
 import { cameraPresentation, cameraTransform } from './camera.js';
 import { SCORE_RUBRIC } from './judging.js';
 import { FPS, WIDTH, HEIGHT, buildSceneTimeline, compositionDuration } from './timeline.js';
+import { buildVoiceActivityRanges, musicVolumeAtFrame, resolveAudioMixSettings, voiceVolumeAtFrame } from './audio-mix.js';
 
 const background = 'linear-gradient(140deg,#080e1d 0%,#101d36 55%,#17243a 100%)';
 const panel = {
@@ -196,13 +197,13 @@ const SceneFrame: React.FC<{
     ? interpolate(frame, [durationInFrames - transitionOutFrames, durationInFrames], [1, 0], { extrapolateLeft: 'clamp' })
     : 1;
   const sceneOpacity = Math.min(fadeIn, fadeOut);
-  const audioVolume = (localFrame: number) => {
-    const incoming = transitionInFrames > 0 ? Math.min(1, Math.max(0, localFrame / transitionInFrames)) : 1;
-    const outgoing = transitionOutFrames > 0
-      ? Math.min(1, Math.max(0, (durationInFrames - localFrame) / transitionOutFrames))
-      : 1;
-    return Math.min(incoming, outgoing);
-  };
+  const audioVolume = (localFrame: number) => voiceVolumeAtFrame(
+    localFrame,
+    durationInFrames,
+    transitionInFrames,
+    transitionOutFrames,
+    input.audioMix?.voiceLevel ?? 1
+  );
 
   if (scene.kind === 'judge-reveal') {
     return <AbsoluteFill style={{ opacity: sceneOpacity }}>
@@ -323,9 +324,22 @@ const SceneFrame: React.FC<{
   </AbsoluteFill>;
 };
 
+const MusicBedTrack: React.FC<{ input: RendererInput; durationInFrames: number }> = ({ input, durationInFrames }) => {
+  const musicBed = input.musicBed;
+  if (!musicBed?.audioPath) return null;
+  const settings = resolveAudioMixSettings(input.audioMix, input.musicLevel);
+  if (!settings.musicEnabled || settings.musicLevel <= 0) return null;
+  const timeline = buildSceneTimeline(input.scenes);
+  const voiceRanges = buildVoiceActivityRanges(input.scenes, timeline);
+  const volume = (frame: number) => musicVolumeAtFrame(frame, durationInFrames, settings, voiceRanges);
+  return <Audio src={staticFile(musicBed.audioPath)} loop volume={volume} />;
+};
+
 const DebateComposition: React.FC<RendererInput> = (input) => {
   const timeline = buildSceneTimeline(input.scenes);
+  const durationInFrames = compositionDuration(input.scenes);
   return <AbsoluteFill style={{ backgroundColor: '#080e1d' }}>
+    <MusicBedTrack input={input} durationInFrames={durationInFrames} />
     {input.scenes.map((scene, index) => {
       const timing = timeline[index]!;
       const asset = input.assets.find((item) => scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing'
@@ -364,7 +378,7 @@ export const RemotionRoot: React.FC = () => <Composition
     title: 'AI Debate Arena', teamA: 'Team A', teamB: 'Team B',
     avatarAssignments: { A: '', B: '' },
     scenes: [{ sceneId: 'opening', kind: 'opening', title: 'Arena opening', shotId: 'establishing-wide', durationMs: 10000 }],
-    assets: [], listenerReactions: [], captionsEnabled: true, musicLevel: 0, preview: true,
+    assets: [], listenerReactions: [], musicBed: null, audioMix: {\n      musicEnabled: true, musicLevel: 0, voiceLevel: 1, duckingEnabled: true,\n      duckingDepth: 0.75, attackMs: 250, releaseMs: 650, fadeInMs: 1200, fadeOutMs: 1800\n    }, captionsEnabled: true, musicLevel: 0, preview: true,
     responseJudgeCards: [],
     finalVerdict: {
       status: 'pending', requiredJudgeCount: 5, judgeCount: 0, winner: null,
