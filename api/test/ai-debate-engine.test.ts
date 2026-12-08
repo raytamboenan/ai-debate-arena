@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { enforceModeratorDecision, buildAIDebateVerdict } from '../src/services/ai-debate.js';
+import { enforceModeratorDecision, buildAIDebateVerdict, buildDebateTranscript } from '../src/services/ai-debate.js';
 import { OpenAICompatibleDebateProvider } from '../src/providers/debate/openai-compatible.js';
 import type { JudgeProfile } from '../src/providers/judge/types.js';
 
@@ -115,4 +115,31 @@ test('OpenAI-compatible debate adapter sanitizes HTTP provider errors', async ()
     error.message === 'Debate provider returned HTTP 429.' &&
     !error.message.includes(profile.apiKey)
   );
+});
+
+test('moderator and final judges receive a bounded transcript containing every round', () => {
+  const turns = Array.from({ length: 20 }, (_, index) => {
+    const round = Math.floor(index / 2) + 1;
+    const team = index % 2 === 0 ? 'A' : 'B';
+    return {
+      turn_id: 'turn-' + index,
+      sequence_number: index + 1,
+      round_number: round,
+      stage: round === 1 ? 'opening' as const : 'argument_rebuttal' as const,
+      team: team as 'A' | 'B',
+      speaker_name: 'Team ' + team,
+      side: team === 'A' ? 'PRO' as const : 'CONTRA' as const,
+      response: 'START-R' + round + '-' + team + '-' + 'x'.repeat(1800) + '-ENDING-R' + round + '-' + team,
+      key_claims: [],
+      claims_requiring_verification: [],
+      created_at: new Date()
+    };
+  });
+  const transcript = buildDebateTranscript(turns, 10000);
+  assert.ok(transcript.length <= 10000);
+  for (let round = 1; round <= 10; round += 1) {
+    assert.match(transcript, new RegExp('ROUND ' + round + ' ·'));
+  }
+  assert.match(transcript, /ENDING-R10-B/);
+  assert.match(transcript, /Middle section clipped/);
 });
