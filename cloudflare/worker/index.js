@@ -608,6 +608,9 @@ async function addTurnPair(env, match, round, stage, turns, instructions, status
       "UPDATE ai_debate_matches SET current_round = MAX(current_round, ?), status = ?, updated_at = ? WHERE match_id = ?"
     ).bind(Math.min(round, 10), status || "running", nowIso(), match.match_id));
     await env.DB.batch(statements);
+    match.current_round = Math.max(Number(match.current_round || 0), Math.min(round, 10));
+    match.status = status || "running";
+    match.updated_at = nowIso();
   }
   return newRows;
 }
@@ -659,6 +662,8 @@ async function reviewRound(env, match, round, turns, reviews) {
     ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ round, modelDecision, effectiveDecision: effective }), nowIso())
   ]);
   reviews.push(row);
+  match.status = "moderating";
+  match.updated_at = row.created_at;
   return row;
 }
 
@@ -680,6 +685,8 @@ async function runFinalJudges(env, match, turns, judges) {
     "UPDATE ai_debate_matches SET status = 'judging', updated_at = ? WHERE match_id = ?"
   ).bind(nowIso(), match.match_id));
   await env.DB.batch(createStatements);
+  match.status = "judging";
+  match.updated_at = nowIso();
 
   for (let index = 0; index < JUDGE_IDS.length; index += 1) {
     const judgeId = JUDGE_IDS[index];
@@ -820,6 +827,13 @@ async function publishFinalVerdict(env, match, turns, reviews, judges) {
       "INSERT INTO ai_debate_events (event_id, match_id, event_type, payload_json, created_at) VALUES (?, ?, 'match.completed', ?, ?)"
     ).bind(crypto.randomUUID(), match.match_id, JSON.stringify({ winner, judgeCount: 5 }), completedAt)
   ]);
+  match.status = "completed";
+  match.final_verdict_json = JSON.stringify(verdict);
+  match.actual_cost_usd = 0;
+  match.completed_at = completedAt;
+  match.updated_at = completedAt;
+  match.error_code = null;
+  match.error_message = null;
 
   if (env.ASSETS && typeof env.ASSETS.put === "function") {
     const archiveMatch = {
@@ -874,6 +888,9 @@ async function processMatch(env, matchId) {
   await env.DB.prepare(
     "UPDATE ai_debate_matches SET status = 'running', started_at = COALESCE(started_at, ?), updated_at = ? WHERE match_id = ?"
   ).bind(nowIso(), nowIso(), matchId).run();
+  match.status = "running";
+  match.started_at = match.started_at || nowIso();
+  match.updated_at = nowIso();
 
   const artifacts = await loadMatchArtifacts(env, matchId);
   const turns = artifacts.turns;
