@@ -44,6 +44,19 @@ const mediaService = new MediaGenerationService(
 
 const renderService = new VideoRenderService(pool, videoQueue, storage);
 
+function workerLog(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    service: 'ada-video-studio-worker',
+    level,
+    event,
+    ...fields
+  });
+  if (level === 'error') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.info(line);
+}
+
 const worker = new Worker<VideoQueueJobPayload>(
   'ada-video-studio',
   async (job: Job<VideoQueueJobPayload>) => {
@@ -63,8 +76,12 @@ const worker = new Worker<VideoQueueJobPayload>(
     }
     if (job.name === 'render-video') {
       const payload = job.data as VideoRenderJobPayload;
-      await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
-      return { rendered: payload.jobId };
+      try {
+        await renderService.processRender(payload.jobId, payload.ownerId, payload.projectId);
+        return { rendered: payload.jobId };
+      } finally {
+        await connection.set('ada:video-studio:render-cache-stats', JSON.stringify(renderService.getCacheStats()), 'EX', 300).catch(() => undefined);
+      }
     }
     if (job.name === 'generate-media-assets') {
       const payload = job.data as MediaGenerationJobPayload;
@@ -80,12 +97,30 @@ const worker = new Worker<VideoQueueJobPayload>(
   }
 );
 
+worker.on('active', (job) => {
+  workerLog('info', 'job.active', {
+    jobId: job.id, name: job.name, attemptsMade: job.attemptsMade,
+    workerConcurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism()))
+  });
+});
+
 worker.on('completed', (job) => {
-  console.info('Video Studio background job completed', { jobId: job.id, name: job.name });
+  workerLog('info', 'job.completed', {
+    jobId: job.id, name: job.name,
+    durationMs: job.processedOn ? Date.now() - job.processedOn : null
+  });
+});
+
+worker.on('stalled', (jobId) => {
+  workerLog('warn', 'job.stalled', { jobId });
+});
+
+worker.on('error', (error) => {
+  workerLog('error', 'worker.error', { error: error.message });
 });
 
 worker.on('failed', async (job, error) => {
-  console.error('Video Studio background job failed', { jobId: job?.id, name: job?.name, error: error.message });
+  workerLog('error', 'job.failed', { jobId: job?.id, name: job?.name, attemptsMade: job?.attemptsMade, error: error.message });
   if (!job) return;
   try {
     if (job.name === 'delete-project-assets') {
@@ -121,7 +156,7 @@ worker.on('failed', async (job, error) => {
 });
 
 async function shutdown(signal: string) {
-  console.info('Shutting down Video Studio worker', { signal });
+  workerLog('info', 'worker.shutdown', { signal });
   await worker.close();
   await videoQueue.close();
   await connection.quit();
@@ -134,8 +169,8 @@ process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
 worker.waitUntilReady().then(() => {
-  console.info('Video Studio worker is ready');
+  workerLog('info', 'worker.ready', { concurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism())), cpuCount: os.availableParallelism() });
 }).catch((error: unknown) => {
-  console.error('Video Studio worker failed to start', error);
+  workerLog('error', 'worker.start_failed', { error: error instanceof Error ? error.message : String(error) });
   process.exit(1);
 });
