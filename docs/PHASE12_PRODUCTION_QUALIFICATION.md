@@ -1,6 +1,6 @@
 # Phase 12 · End-to-End Production Qualification
 
-**Status:** automated synthetic qualification added; CI validation pending. Real-provider and human sign-off remains a production release gate.
+**Status:** merged to main; TypeScript, API tests, synthetic H.264/AAC chunk assembly, full Phase 8 quality gate, worker-restart simulation, migrations, and Docker image CI passed. Real-provider and human sign-off remains a production release gate.
 
 ## Automated qualification
 
