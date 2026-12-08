@@ -243,7 +243,8 @@
       '<div class="ai-progress-panel panel"><div class="progress-top"><span>Status pertandingan</span><strong>' +
       escapeHTML(statusLabel(match.status)) + '</strong></div><div class="progress-track"><div class="progress-fill" style="width:' +
       progress + '%"></div></div><small>Estimasi maksimum: ' + money(match.estimatedMaxCostUsd) +
-      ' · Estimasi penggunaan: ' + money(match.estimatedCostUsd) + '</small>' +
+      ' · Estimasi penggunaan: ' + money(match.estimatedCostUsd) +
+      (match.actualCostUsd !== null && match.actualCostUsd !== undefined ? ' · Biaya aktual: ' + money(match.actualCostUsd) : '') + '</small>' +
       (match.error ? '<p class="ai-judge-error">' + escapeHTML(match.error) + '</p>' : '') + '</div>' +
       '<div class="ai-match-columns"><section><div class="panel-heading"><div><h3>Transkrip debat</h3><p>Opening, argumentasi, final exchange, dan closing statement.</p></div></div>' +
       (turnHTML || '<div class="panel ai-match-loading"><span class="spinner"></span><p>Menunggu respons pertama dari debater AI...</p></div>') +
