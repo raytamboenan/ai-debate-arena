@@ -45,7 +45,8 @@ export async function renderToMp4(
       title: request.title, teamA: request.teamA, teamB: request.teamB,
       scenes, assets, captionsEnabled: request.captionsEnabled,
       musicLevel: request.musicLevel, preview: request.preview,
-      finalWinner: request.finalWinner
+      responseJudgeCards: request.responseJudgeCards,
+      finalVerdict: request.finalVerdict
     };
     validateRenderInput({ scenes, assets, preview: request.preview });
     const entryPoint = path.resolve(process.cwd(), 'src/renderer/index.tsx');
