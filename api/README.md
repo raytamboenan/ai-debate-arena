@@ -1,6 +1,6 @@
 # Video Production Studio API
 
-Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media-generation foundation + Phase 5 Remotion renderer for AI Debate Arena Video Production Studio.
+Video Production Studio API and worker: backend foundation, five-judge evaluation, provider-neutral TTS/avatar generation, Remotion rendering, resumable segments, performance controls, operational telemetry, and synthetic end-to-end qualification.
 
 ## Included in Phase 2
 
@@ -17,7 +17,8 @@ Phase 2 backend foundation + Phase 3 response-level judge engine + Phase 4 media
 
 ## Deliberate Phase 2 boundaries
 
-- The Phase 3 judge engine is provider-neutral, but automated AI calls remain disabled until all five profiles, per-judge estimates, a per-batch cap, and a daily budget are configured. No provider is selected by default.\n- Phase 5 adds a Remotion worker for preview/final MP4 exports. It requires real speaker audio/avatar assets and moderator voice-only scripts.
+- The Phase 3 judge engine is provider-neutral, but automated AI calls remain disabled until all five profiles, per-judge estimates, a per-batch cap, and a daily budget are configured. No provider is selected by default.
+- The Remotion worker produces preview/final MP4 exports from real speaker audio/avatar assets and moderator voice-only scripts. The renderer is integrated; real provider assets remain operator-configured.
 - Preview and final-render endpoints enqueue Remotion jobs. Preflight blocks renders when required real assets are missing.
 - Provider credentials are server-side only. The browser receives short-lived signed object URLs, never storage credentials.
 - The API accepts only the explicitly selected match snapshot submitted to project creation. It never reads or uploads browser match history.
@@ -92,10 +93,17 @@ The API does not create users or issue tokens. For production, prefer a managed 
 | POST | `/api/v1/video-projects/:projectId/assets/upload-url` | Create a short-lived private upload URL |
 | POST | `/api/v1/video-projects/:projectId/assets/:assetId/complete` | Verify uploaded size, type, and optional SHA-256 |
 | GET | `/api/v1/video-projects/:projectId/assets/:assetId/download-url` | Create a short-lived private download URL |
-| GET | `/api/v1/render-jobs/:jobId` | Read owned job progress |\n| GET | `/api/v1/judge-providers/status` | Read configured judge readiness without exposing secrets |\n| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Queue five independent evaluations; requires Idempotency-Key and the selected match snapshot |\n| GET | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Read latest evaluation batch for a response |\n| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations/manual` | Create a five-seat manual evaluation batch |\n| GET | `/api/v1/evaluation-batches/:batchId` | Read judge results and per-judge state |\n| POST | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/retry` | Retry only one failed AI judge |\n| PUT | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/manual` | Save one manual judge entry |
+| GET | `/api/v1/render-jobs/:jobId` | Read owned job progress |
+| GET | `/api/v1/judge-providers/status` | Read configured judge readiness without exposing secrets |
+| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Queue five independent evaluations; requires Idempotency-Key and the selected match snapshot |
+| GET | `/api/v1/matches/:matchId/turns/:turnId/evaluations` | Read latest evaluation batch for a response |
+| POST | `/api/v1/matches/:matchId/turns/:turnId/evaluations/manual` | Create a five-seat manual evaluation batch |
+| GET | `/api/v1/evaluation-batches/:batchId` | Read judge results and per-judge state |
+| POST | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/retry` | Retry only one failed AI judge |
+| PUT | `/api/v1/evaluation-batches/:batchId/judges/:judgeId/manual` | Save one manual judge entry |
 | POST | `/api/v1/render-jobs/:jobId/cancel` | Cancel a queued cancellable job |
 
-Preview and render route shapes are reserved, but return HTTP 409 until the renderer is implemented in Phase 5.
+Preview and final-render endpoints enqueue background Remotion jobs. They require a complete project, approved real media assets, and a complete five-judge final verdict.
 
 ## Data and security notes
 
@@ -108,7 +116,7 @@ Preview and render route shapes are reserved, but return HTTP 409 until the rend
 - Project deletion runs through BullMQ with retry/backoff; job status remains queryable after project metadata is deleted.
 - Production CORS must list exact frontend origins, not `*`.
 - Configure TLS, database backups, Redis persistence/managed service, storage lifecycle policies, monitoring, and secret rotation before production.
-- Automated retention scheduling and a production identity-provider integration remain deployment tasks.
+- Automated seven-day render-checkpoint cleanup and 90-day render-event retention are implemented. A trusted production identity-provider integration, backup/restore drill, alerting, and rollback remain deployment tasks.
 
 ## Validation
 
@@ -208,4 +216,9 @@ Both return a queued render job. Poll \`GET /api/v1/render-jobs/:jobId\` for pro
 
 The render worker refuses to render speaker scenes unless matching Team A/B voice audio and avatar video exist, and refuses moderator scenes without the corresponding moderator voice-only script. Render output and captions are stored in private object storage. The browser never receives storage credentials.
 
-The current composition is the first rendering milestone. Listener idle/reaction media, advanced transition/camera animation, judge score-card data binding, music-bed mixing, cancellation/resume by segment, and full end-to-end render validation with real provider assets remain follow-up work. No media vendor is selected by default; Phase 4 budgets and commercial-rights approval remain mandatory.
+Phase 6 adds regression QA for legacy match migration, backup compatibility, preview scene selection, and lip-sync metadata. Phase 7 adds licensed music-bed mixing, voice gain, automatic ducking, and fades. Phase 8 adds FFprobe/FFmpeg output validation, full decode, audio guardrails, thumbnail/SRT validation, and a fail-closed quality gate. Phase 9 adds private resumable segment checkpoints and SHA-256 verification. Phase 10 adds bounded media caching and CPU-aware render controls. Phase 11 adds structured worker telemetry, protected operations metrics, and scheduled retention. Phase 12 adds synthetic segmented-render and worker-restart end-to-end qualification. Real provider assets, rights approval, and human visual/audio review remain the Real Media Pilot release gate.
+
+
+## Real Media Pilot
+
+See [REAL_MEDIA_PILOT.md](../docs/REAL_MEDIA_PILOT.md) for the recommended provider pairing, required catalog approvals, spending controls, and first-run acceptance checklist. The generic HTTP JSON adapters are provider-neutral contracts; vendor-specific APIs may require dedicated adapters. Do not commit provider credentials.

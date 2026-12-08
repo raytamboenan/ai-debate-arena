@@ -1,9 +1,10 @@
 # AI Debate Arena Video Production Studio — Repository Implementation Plan
 
 **Specification:** [VIDEO_PRODUCTION_SPEC_V1.md](./VIDEO_PRODUCTION_SPEC_V1.md)  
-**Status:** Phase 1–11 renderer, audio, resumability, performance, and operations foundations are integrated and their PR CI passed. Phase 12 synthetic end-to-end qualification is being added; real-provider visual/listening approval, rights/consent, and production infrastructure remain release gates.
+**Status:** Phase 1–12 renderer, audio, resumability, performance, operations, and synthetic end-to-end qualification are merged to main with PR CI passed. Real-provider visual/listening approval, rights/consent, and production infrastructure remain release gates. Real Media Pilot preparation is tracked in [REAL_MEDIA_PILOT.md](./REAL_MEDIA_PILOT.md).
 
-**Phase 6 QA log:** [Quality Assurance and Production Rollout Readiness](./PHASE6_QA_READINESS.md).
+**Phase 6 QA log:** [Quality Assurance and Production Rollout Readiness](./PHASE6_QA_READINESS.md).  
+**Next execution stage:** [Real Media Pilot](./REAL_MEDIA_PILOT.md).
 
 ## 1. Repository strategy
 
