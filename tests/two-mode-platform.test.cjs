@@ -15,8 +15,8 @@ test('fresh visits show the two-mode selector before the existing debate workspa
   const selector = html.slice(selectorStart, heroStart);
   assert.match(selector, /data-select-mode="manual"/);
   assert.match(selector, /data-select-mode="ai"/);
-  assert.match(html, /id="main-nav"[^>]*hidden/);
-  assert.match(html, /id="topbar-right"[^>]*hidden/);
+  assert.match(html, /<nav class="main-nav hidden" id="main-nav"/);
+  assert.match(html, /<div class="topbar-right hidden" id="topbar-right"/);
 });
 
 test('both modes can be selected directly and the mode selector can be reopened', () => {
@@ -44,5 +44,5 @@ test('manual setup exposes independent participant types and a minimum-five adap
 test('the AI mode is visibly a readiness screen and does not claim paid generation is active', () => {
   assert.match(html, /ENGINE INTEGRATION IN PROGRESS/);
   assert.match(html, /Belum mengirim request berbayar/);
-  assert.match(html, /ZytroAPI Adapter &amp; Scheduler/);
+  assert.match(html, /ZytroAPI Adapter & Scheduler/);
 });
