@@ -335,13 +335,19 @@ export class StudioService {
     if (!projectRow) throw new AppError(404, 'DRAFT_PROJECT_NOT_FOUND', 'Editable video project not found.');
     if (input.kind === 'listener_reaction') {
       const metadata = input.metadata;
+      if (!metadata || !('team' in metadata)) {
+        throw new AppError(400, 'LISTENER_REACTION_METADATA_REQUIRED', 'Listener reaction metadata and rights confirmation are required.');
+      }
       const assignments = projectRow.config.avatarAssignments;
       const assignedAvatar = assignments && typeof assignments === 'object' && !Array.isArray(assignments)
-        ? (assignments as Record<string, unknown>)[metadata!.team]
+        ? (assignments as Record<string, unknown>)[metadata.team]
         : null;
-      if (assignedAvatar !== metadata!.avatarId) {
+      if (assignedAvatar !== metadata.avatarId) {
         throw new AppError(409, 'LISTENER_AVATAR_ASSIGNMENT_MISMATCH', 'Upload a reaction clip for the avatar currently assigned to this team.');
       }
+    }
+    if (input.kind === 'music_bed' && (!input.metadata || !('licenseType' in input.metadata))) {
+      throw new AppError(400, 'MUSIC_BED_RIGHTS_REQUIRED', 'Music bed uploads require a license type and rights confirmation.');
     }
 
     const assetId = randomUUID();

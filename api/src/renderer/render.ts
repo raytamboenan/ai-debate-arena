@@ -6,12 +6,13 @@ import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { buildCaptionCues, toSrt } from './captions.js';
 import { validateRenderInput, validateRenderedFile } from './quality.js';
 import { compositionDuration } from './timeline.js';
-import type { ListenerReactionAsset, RendererAsset, RendererInput } from './types.js';
+import type { ListenerReactionAsset, MusicBedAsset, RendererAsset, RendererInput } from './types.js';
 import { buildSceneTimeline } from './timeline.js';
 
-export type RenderRequest = Omit<RendererInput, 'assets' | 'listenerReactions'> & {
+export type RenderRequest = Omit<RendererInput, 'assets' | 'listenerReactions' | 'musicBed'> & {
   assets: Array<RendererAsset & { audioSourcePath: string; videoSourcePath?: string }>;
   listenerReactions: Array<Omit<ListenerReactionAsset, 'videoPath'> & { videoSourcePath: string }>;
+  musicBed?: Omit<MusicBedAsset, 'audioPath'> & { audioSourcePath: string } | null;
   outputDirectory: string;
 };
 
@@ -53,11 +54,19 @@ export async function renderToMp4(
       });
     }
 
+    let musicBed: MusicBedAsset | null = null;
+    if (request.musicBed) {
+      const musicName = 'music-bed' + path.extname(request.musicBed.audioSourcePath || '.mp3');
+      await cp(request.musicBed.audioSourcePath, path.join(publicDir, musicName));
+      musicBed = { audioPath: musicName, durationMs: request.musicBed.durationMs };
+    }
+
     const scenes = request.scenes;
     const inputProps: RendererInput = {
       title: request.title, teamA: request.teamA, teamB: request.teamB,
       avatarAssignments: request.avatarAssignments,
-      scenes, assets, listenerReactions, captionsEnabled: request.captionsEnabled,
+      scenes, assets, listenerReactions, musicBed, audioMix: request.audioMix,
+      captionsEnabled: request.captionsEnabled,
       musicLevel: request.musicLevel, preview: request.preview,
       responseJudgeCards: request.responseJudgeCards,
       finalVerdict: request.finalVerdict

@@ -160,6 +160,38 @@ test('Studio exposes reaction upload, expression, and camera controls for listen
   assert.match(app.rootElement.innerHTML, /permission to use it commercially/);
 });
 
+test('Studio exposes music upload, voice gain, and automatic ducking controls', () => {
+  const match = createMatch();
+  const app = bootStudio(match);
+  app.window.ADAVideoStudio.render();
+  const createButton = {
+    getAttribute(name) { return name === 'data-studio-action' ? 'create-project' : null; }
+  };
+  app.listeners.click({
+    target: { closest(selector) { return selector === '[data-studio-action]' ? createButton : null; } }
+  });
+
+  const saved = JSON.parse(app.window.localStorage.getItem('ai-debate-video-projects-v1'));
+  assert.equal(saved.projects[0].config.music.duckingEnabled, true);
+  assert.equal(saved.projects[0].config.audio.voiceLevel, 100);
+  assert.match(app.rootElement.innerHTML, /Audio production mix/);
+  assert.match(app.rootElement.innerHTML, /data-music-bed-file/);
+  assert.match(app.rootElement.innerHTML, /MUSIC LICENSE/);
+  assert.match(app.rootElement.innerHTML, /permission to use it commercially/);
+  assert.match(app.rootElement.innerHTML, /VOICE LEVEL/);
+  assert.match(app.rootElement.innerHTML, /Automatic voice ducking/);
+  assert.match(app.rootElement.innerHTML, /DUCKING DEPTH/);
+
+  app.listeners.change({
+    target: {
+      value: '110',
+      matches(selector) { return selector === '[data-config-setting="voiceLevel"]'; }
+    }
+  });
+  const updated = JSON.parse(app.window.localStorage.getItem('ai-debate-video-projects-v1'));
+  assert.equal(updated.projects[0].config.audio.voiceLevel, 110);
+});
+
 test('API client remains offline until a backend URL is configured', async () => {
   const app = bootStudio(createMatch());
   assert.equal(app.window.ADAVideoStudioAPI.isConfigured(), false);

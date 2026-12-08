@@ -50,6 +50,10 @@
 | Final listener reaction preflight | Every final listener scene resolves to its assigned avatar/expression clip | API CI passed |
 | Cinematic timeline and camera | Overlap-aware transitions, scene duration, camera motion, split-screen presets | API CI passed |
 | Studio listener controls | Listener expression, upload metadata, rights attestation, camera controls | Frontend CI passed |
+| Music bed upload contract | MP3/WAV allowlist, license type, rights attestation, attribution | API CI pending |
+| Speech-aware music ducking | Voice scene ranges, attack/release envelope, fade-in/out | Renderer unit tests, CI pending |
+| Voice gain and Studio audio controls | Voice/music level, ducking depth, attack/release settings | Frontend CI pending |
+| Real audio playback and loudness QA | MP3/WAV fixtures, clipping, intelligibility, AAC output | Requires render fixture |
 | Real Indonesian and English TTS/avatar output | Requires approved vendor credentials | Not yet validated |
 | Long-debate end-to-end render | Requires real media assets and render infrastructure | Not yet validated |
 | Signed URL, object deletion, and live storage lifecycle | Requires integration environment | Not yet validated |
@@ -58,9 +62,9 @@
 
 ## Release blockers found during QA
 
-The response score-card, final verdict, listener reaction, and cinematic camera foundations are implemented. The remaining production blockers are:
+The response score-card, final verdict, listener reaction, cinematic camera, and audio-mix foundations are implemented. The remaining production blockers are:
 
-1. **Music/audio mix:** a music-level setting is passed into the renderer, but a music-bed asset and voice ducking/mix pipeline are not implemented.
+1. **Audio end-to-end QA:** the MP3/WAV music-bed upload contract, voice gain, speech-aware ducking, attack/release, and music fades are implemented. Real rendered fixtures still need loudness, clipping, intelligibility, and AAC playback validation.
 2. **Render-output verification:** the current output check validates that the MP4 exists and is larger than a minimum size. A production gate still needs to inspect actual codec, dimensions, frame rate, duration, audio stream, and file integrity.
 3. **Resumability:** segment-level resume and safe reuse of successful unchanged segments remain outstanding.
 4. **Real provider qualification:** Indonesian and English voice quality, avatar identity consistency, verified lip-sync, listener reaction quality, clip-duration limits, latency, real pricing, commercial rights, consent, and retention terms require vendor benchmarks.
@@ -73,7 +77,7 @@ The response score-card, final verdict, listener reaction, and cinematic camera 
 The renderer now binds response-level five-judge score cards and the existing match-level final jury result. It does not infer a match winner from per-response scores. A final winner remains unavailable until all five final match judges have valid completed Team A and Team B rubric scores.
 
 A limited pilot may begin only after:
-- the remaining music, output-verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
+- real-file audio loudness/intelligibility QA, output verification, and resumability blockers are resolved or explicitly scoped out of the pilot;
 - a real Indonesian and English provider benchmark passes;
 - all avatar/voice profiles have documented rights and consent approval;
 - authentication and production infrastructure are deployed and security-reviewed;

@@ -64,8 +64,14 @@ export const listenerReactionMetadataSchema = z.object({
   rightsConfirmed: z.literal(true)
 }).strict();
 
+export const musicBedMetadataSchema = z.object({
+  rightsConfirmed: z.literal(true),
+  licenseType: z.enum(['owned', 'licensed', 'public-domain']),
+  attribution: z.string().trim().max(500).optional()
+}).strict();
+
 export const uploadUrlSchema = z.object({
-  kind: z.enum(['avatar_video', 'voice_audio', 'listener_reaction', 'caption_file', 'thumbnail', 'render_output', 'other']),
+  kind: z.enum(['avatar_video', 'voice_audio', 'listener_reaction', 'music_bed', 'caption_file', 'thumbnail', 'render_output', 'other']),
   filename: z.string().trim().min(1).max(240),
   contentType: z.enum([
     'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4',
@@ -74,17 +80,24 @@ export const uploadUrlSchema = z.object({
   ]),
   sizeBytes: z.number().int().positive(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
-  metadata: listenerReactionMetadataSchema.optional()
+  metadata: z.union([listenerReactionMetadataSchema, musicBedMetadataSchema]).optional()
 }).strict().superRefine((value, context) => {
   if (value.kind === 'listener_reaction') {
     if (value.contentType !== 'video/mp4') {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['contentType'], message: 'Listener reaction assets must be MP4 video.' });
     }
-    if (!value.metadata) {
+    if (!value.metadata || !('team' in value.metadata)) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Listener reaction metadata and rights confirmation are required.' });
     }
+  } else if (value.kind === 'music_bed') {
+    if (value.contentType !== 'audio/mpeg' && value.contentType !== 'audio/wav') {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['contentType'], message: 'Music beds must be MP3 or WAV audio.' });
+    }
+    if (!value.metadata || !('licenseType' in value.metadata)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Music license metadata and rights confirmation are required.' });
+    }
   } else if (value.metadata) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Reaction metadata is only valid for listener reaction assets.' });
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['metadata'], message: 'Asset metadata is only valid for listener reaction or music bed uploads.' });
   }
 });
 

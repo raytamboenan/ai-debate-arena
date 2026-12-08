@@ -201,3 +201,17 @@
 .studio-preview-listener strong{font-size:clamp(14px,2vw,22px);letter-spacing:-.04em;color:#fff}
 .studio-preview-listener small{font-size:7px;color:#c1cbe1}
 .studio-editor-grid .studio-field input[type=file]{width:100%;padding:8px;border:1px solid #dce2ed;border-radius:8px;background:#fff;font-size:8px}
+
+
+/* Phase 7 · voice-first audio production and music bed controls */
+.studio-audio-mix{display:flex;flex-direction:column;gap:10px}
+.studio-audio-mix input[type=file]{width:100%;padding:9px;border:1px dashed #cbd4e4;border-radius:8px;background:#fff;color:#5c6b84;font-size:8px}
+.studio-audio-mix input[type=text],.studio-audio-mix select{width:100%;min-width:0;padding:8px 9px;border:1px solid #dce2ed;border-radius:8px;background:#fff;color:#34425c;font-size:8px}
+.studio-audio-mix .studio-field{margin-top:2px}
+.studio-audio-mix .studio-toggle{align-items:flex-start;line-height:1.45}
+.studio-audio-mix .studio-toggle input{flex:none;margin-top:1px}
+.studio-audio-toggle{margin-top:5px}
+.studio-audio-timing{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.studio-audio-summary{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border:1px solid #e2e7f0;border-radius:8px;background:#fff;color:#758198;font-size:7px;line-height:1.45}
+.studio-audio-summary span:before{content:"•";margin-right:6px;color:#5c65c9}
+@media(max-width:680px){.studio-audio-timing{grid-template-columns:1fr}}

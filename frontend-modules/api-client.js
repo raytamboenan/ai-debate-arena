@@ -72,7 +72,7 @@
         body: JSON.stringify({
           kind: kind,
           filename: file.name,
-          contentType: file.type || (kind === 'listener_reaction' ? 'video/mp4' : file.type),
+          contentType: kind === 'music_bed' ? (/\.wav$/i.test(file.name) ? 'audio/wav' : 'audio/mpeg') : (file.type || (kind === 'listener_reaction' ? 'video/mp4' : file.type)),
           sizeBytes: file.size,
           sha256: sha256,
           metadata: metadata

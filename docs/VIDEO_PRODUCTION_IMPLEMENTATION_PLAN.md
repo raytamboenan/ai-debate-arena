@@ -214,7 +214,7 @@ This is the target structure, not a claim that these directories already exist. 
 - Added render worker and Video Studio preview/final-render controls after backend sync.
 
 **Remaining work**
-1. Add background music assets, voice ducking, and a verified multi-track audio mix.
+1. Validate the audio mix with real MP3/WAV fixtures, loudness and clipping measurements, and preview/final playback checks.
 2. Add output metadata inspection for codec, dimensions, frame rate, duration, audio stream, and file integrity.
 3. Add segment-level retries and resumable rendering.
 4. Run real-provider visual QA for Indonesian and English avatar clips, listener reactions, and camera continuity.
@@ -261,6 +261,37 @@ This is the target structure, not a claim that these directories already exist. 
 - Render status and failure messages are understandable.
 - User can preview, download, and delete a completed project.
 
+### Phase 7 — Audio Production & Mixing Engine (implementation integrated, QA in progress)
+
+**Repository paths**
+- `api/src/renderer/audio-mix.ts`
+- `api/src/renderer/Composition.tsx`
+- `api/src/services/rendering.ts`
+- `api/src/db/migrations/005_music_bed_assets.sql`
+- `frontend-modules/video-studio.js`
+
+**Implemented foundation**
+- Added private MP3/WAV music-bed uploads with explicit rights confirmation, license type, optional attribution, and a dedicated database asset kind.
+- Added a Studio audio-mix panel for music enable/level, voice level, ducking depth, duck attack, and duck release.
+- Added deterministic voice activity ranges derived from the same scene timeline used by the cinematic renderer.
+- Added speech-aware music ducking with configurable attack/release, plus automatic music fade-in and fade-out.
+- Applied transition-aware fades and independent gain control to moderator and debate voice tracks.
+- Kept music optional: projects without an uploaded bed render voice audio without fabricating or substituting a track.
+- Reused the latest rights-confirmed music bed in preview and final render; all uploaded assets remain in private project storage.
+
+**Remaining work**
+1. Validate real MP3 and WAV playback in rendered preview and final MP4.
+2. Measure loudness, clipping, voice intelligibility, and mix consistency across short/long debates.
+3. Add automated output metadata inspection and segment-level resumable rendering.
+4. Complete provider, licensing, consent, and production-infrastructure qualification.
+
+**Acceptance**
+- Voice remains intelligible above background music during every speaker and moderator scene.
+- Music ducks smoothly around speech and recovers using configured attack/release timing.
+- Music bed fades at the beginning and end of the master timeline.
+- Music is optional, and no third-party track is generated or silently substituted.
+- Uploads require a commercial-use rights attestation and remain private to the project.
+
 ## 3. Suggested delivery order
 
 | Order | Workstream | Dependency |
@@ -271,6 +302,7 @@ This is the target structure, not a claim that these directories already exist. 
 | 4 | Phase 4 voice/avatar | Phase 2 + vendor benchmark |
 | 5 | Phase 5 timeline/rendering | Phases 3 and 4 |
 | 6 | Phase 6 QA/pilot | All prior phases |
+| 7 | Phase 7 audio production and mixing | Phase 5 renderer + private media storage |
 
 The UI shell can be developed while vendor benchmarks run, but paid integrations must wait for provider approval and budget controls.
 

@@ -23,6 +23,23 @@ export type ListenerReactionAsset = {
   durationMs: number;
 };
 
+export type MusicBedAsset = {
+  audioPath: string;
+  durationMs: number;
+};
+
+export type AudioMixSettings = {
+  musicEnabled: boolean;
+  musicLevel: number;
+  voiceLevel: number;
+  duckingEnabled: boolean;
+  duckingDepth: number;
+  attackMs: number;
+  releaseMs: number;
+  fadeInMs: number;
+  fadeOutMs: number;
+};
+
 export type RendererScene = {
   sceneId: string;
   kind: string;
@@ -48,6 +65,8 @@ export type RendererInput = {
   scenes: RendererScene[];
   assets: RendererAsset[];
   listenerReactions: ListenerReactionAsset[];
+  musicBed?: MusicBedAsset | null;
+  audioMix?: AudioMixSettings;
   captionsEnabled: boolean;
   musicLevel: number;
   preview: boolean;
