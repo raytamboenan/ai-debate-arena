@@ -429,6 +429,49 @@
     }
   }
 
+  async function uploadMusicBed(file) {
+    const project = getProject();
+    if (!project || !file) return;
+    const rights = $('.studio-audio-mix [data-music-rights]');
+    const license = $('.studio-audio-mix [data-music-license]');
+    const attribution = $('.studio-audio-mix [data-music-attribution]');
+    if (!rights || !rights.checked) {
+      notify('Konfirmasi hak penggunaan musik sebelum upload.');
+      return;
+    }
+    const isWav = file.type === 'audio/wav' || /\.wav$/i.test(file.name);
+    const isMp3 = file.type === 'audio/mpeg' || /\.mp3$/i.test(file.name);
+    if (!isWav && !isMp3) {
+      notify('Gunakan file musik MP3 atau WAV.');
+      return;
+    }
+    if (!project.backendProjectId || !API || !API.isReady()) {
+      notify('Sinkronkan project dan hubungkan backend terlebih dahulu.');
+      return;
+    }
+    try {
+      notify('Mengunggah music bed ke private storage…');
+      const metadata = {
+        rightsConfirmed: true,
+        licenseType: license ? license.value : 'owned'
+      };
+      if (attribution && attribution.value.trim()) metadata.attribution = attribution.value.trim();
+      const result = await API.uploadAsset(project.backendProjectId, file, 'music_bed', undefined, metadata);
+      updateProject(function (item) {
+        item.musicBedAsset = {
+          assetId: result.assetId,
+          filename: file.name,
+          licenseType: metadata.licenseType,
+          attribution: metadata.attribution || ''
+        };
+      });
+      render();
+      notify('Music bed berhasil diunggah. Track siap dipakai pada preview dan final render.');
+    } catch (error) {
+      notify(error && error.message ? error.message : 'Upload music bed gagal.');
+    }
+  }
+
   async function previewVoice(voiceId) {
     if (!API || !API.isReady()) { notify('Hubungkan backend dan identity provider untuk mencoba suara.'); return; }
     try {
@@ -501,6 +544,44 @@
     }
   }
 
+  function renderAudioMixControls(project) {
+    const music = Object.assign({
+      enabled: true, level: 16, duckingEnabled: true, duckingDepth: 75,
+      attackMs: 250, releaseMs: 650, fadeInMs: 1200, fadeOutMs: 1800
+    }, project.config.music || {});
+    const audio = Object.assign({ voiceLevel: 100 }, project.config.audio || {});
+    const bed = project.musicBedAsset || null;
+    const canUpload = Boolean(API && API.isReady() && project.backendProjectId);
+    const status = bed
+      ? 'Current track: ' + bed.filename + ' · ' + (bed.licenseType || 'rights confirmed')
+      : 'No music bed uploaded. The export will keep clean voice audio without a background track.';
+    const attackOptions = [100, 250, 500, 800].map(function (value) {
+      return '<option value="' + value + '"' + (Number(music.attackMs) === value ? ' selected' : '') + '>' + value + ' ms</option>';
+    }).join('');
+    const releaseOptions = [300, 650, 1000, 1500].map(function (value) {
+      return '<option value="' + value + '"' + (Number(music.releaseMs) === value ? ' selected' : '') + '>' + value + ' ms</option>';
+    }).join('');
+    return '<div class="studio-media-generation studio-audio-mix">' +
+      '<div class="studio-media-generation-head"><strong>Audio production mix</strong><span>VOICE + MUSIC</span></div>' +
+      '<p>' + escapeHTML(status) + '</p>' +
+      '<label class="studio-field"><span>BACKGROUND MUSIC · MP3 / WAV</span><input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" data-music-bed-file' + (canUpload ? '' : ' disabled') + '></label>' +
+      '<label class="studio-field"><span>MUSIC LICENSE</span><select data-music-license><option value="owned">I own this music</option><option value="licensed">Licensed for commercial use</option><option value="public-domain">Public domain</option></select></label>' +
+      '<label class="studio-field"><span>ATTRIBUTION (OPTIONAL)</span><input type="text" maxlength="500" data-music-attribution placeholder="Artist, license, or source attribution"></label>' +
+      '<label class="studio-toggle"><input type="checkbox" data-music-rights><span>I own this track or have permission to use it commercially.</span></label>' +
+      '<small class="studio-upload-note">Only upload music you are authorized to use. The track is stored in private project storage and reused in preview and final export.</small>' +
+      '<label class="studio-toggle studio-audio-toggle"><input type="checkbox" data-config-setting="musicEnabled"' + (music.enabled !== false ? ' checked' : '') + '><span>Enable background music</span></label>' +
+      '<label class="studio-field"><span>MUSIC LEVEL <b id="studio-music-value">' + Number(music.level) + '%</b></span><input type="range" min="0" max="35" step="1" value="' + Number(music.level) + '" data-config-setting="musicLevel"></label>' +
+      '<label class="studio-field"><span>VOICE LEVEL <b id="studio-voice-value">' + Number(audio.voiceLevel) + '%</b></span><input type="range" min="70" max="125" step="5" value="' + Number(audio.voiceLevel) + '" data-config-setting="voiceLevel"></label>' +
+      '<label class="studio-toggle studio-audio-toggle"><input type="checkbox" data-config-setting="duckingEnabled"' + (music.duckingEnabled !== false ? ' checked' : '') + '><span>Automatic voice ducking</span></label>' +
+      '<label class="studio-field"><span>DUCKING DEPTH <b id="studio-ducking-value">' + Number(music.duckingDepth) + '%</b></span><input type="range" min="0" max="90" step="5" value="' + Number(music.duckingDepth) + '" data-config-setting="duckingDepth"></label>' +
+      '<div class="studio-audio-timing">' +
+        '<label class="studio-field"><span>DUCK ATTACK</span><select data-config-setting="duckingAttack">' + attackOptions + '</select></label>' +
+        '<label class="studio-field"><span>DUCK RELEASE</span><select data-config-setting="duckingRelease">' + releaseOptions + '</select></label>' +
+      '</div>' +
+      '<div class="studio-audio-summary"><span>Music fades in/out automatically</span><span>Voice stays in front of the mix</span></div>' +
+      '</div>';
+  }
+
 function renderProject(project, match) {
     const activeScene = project.scenePlan.find(function (scene) { return scene.sceneId === activeSceneId; }) || project.scenePlan[0] || null;
     if (activeScene && !activeSceneId) activeSceneId = activeScene.sceneId;
@@ -533,7 +614,7 @@ function renderProject(project, match) {
       '<section class="studio-panel"><div class="studio-panel-heading"><div><span class="eyebrow">05 / DELIVERY</span><h3>Output profile</h3><p>Master export target.</p></div></div>' +
       '<div class="studio-output-spec"><div><span>FORMAT</span><b>MP4 · H.264</b></div><div><span>RESOLUTION</span><b>1920 × 1080</b></div><div><span>FRAME RATE</span><b>30 FPS</b></div><div><span>AUDIO</span><b>AAC · 48 kHz</b></div></div>' +
       '<label class="studio-toggle studio-caption-toggle"><input type="checkbox" data-config-setting="captions" ' + (project.config.captions.enabled ? 'checked' : '') + '><span>Burn in subtitles</span></label>' +
-      '<label class="studio-field studio-music-field"><span>BACKGROUND MUSIC LEVEL <b id="studio-music-value">' + project.config.music.level + '%</b></span><input type="range" min="0" max="35" step="1" value="' + project.config.music.level + '" data-config-setting="musicLevel"></label>' +
+      renderAudioMixControls(project) +
       '<div class="studio-cost-note"><strong>Backend connection</strong><span>' + (API && API.isReady() ? 'Authenticated API is configured. Sync sends only this selected match snapshot.' : API && API.isConfigured() ? 'API URL configured; identity provider is not connected.' : 'API URL and identity provider are not configured.') + '</span></div>' +
       '<button type="button" class="button button-secondary button-full" data-studio-action="sync-project" ' + (API && API.isReady() ? '' : 'disabled') + '>' + (project.backendProjectId ? 'Sync project settings' : 'Sync selected match to backend') + '</button>' +
       '<button type="button" class="button button-primary button-full" data-studio-action="start-render" ' + (API && API.isReady() && project.backendProjectId ? '' : 'disabled') + '>Render final video <span>↗</span></button>' +
@@ -779,6 +860,11 @@ function renderProject(project, match) {
 
   function handleChange(event) {
     const target = event.target;
+    if (target.matches('[data-music-bed-file]')) {
+      const file = target.files && target.files[0];
+      if (file) void uploadMusicBed(file);
+      return;
+    }
     if (target.matches('[data-listener-reaction-file]')) {
       const file = target.files && target.files[0];
       const sceneId = target.getAttribute('data-scene-id');
@@ -808,9 +894,64 @@ function renderProject(project, match) {
       return;
     }
     if (target.matches('[data-config-setting="musicLevel"]')) {
-      updateProject(function (project) { project.config.music.level = Number(target.value); });
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.level = Number(target.value);
+      });
       const output = $('#studio-music-value');
       if (output) output.textContent = target.value + '%';
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="musicEnabled"]')) {
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.enabled = target.checked;
+      });
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="voiceLevel"]')) {
+      updateProject(function (project) {
+        project.config.audio = project.config.audio || {};
+        project.config.audio.voiceLevel = Number(target.value);
+      });
+      const output = $('#studio-voice-value');
+      if (output) output.textContent = target.value + '%';
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="duckingEnabled"]')) {
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.duckingEnabled = target.checked;
+      });
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="duckingDepth"]')) {
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.duckingDepth = Number(target.value);
+      });
+      const output = $('#studio-ducking-value');
+      if (output) output.textContent = target.value + '%';
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="duckingAttack"]')) {
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.attackMs = Number(target.value);
+      });
+      render();
+      return;
+    }
+    if (target.matches('[data-config-setting="duckingRelease"]')) {
+      updateProject(function (project) {
+        project.config.music = project.config.music || {};
+        project.config.music.releaseMs = Number(target.value);
+      });
       render();
     }
   }
