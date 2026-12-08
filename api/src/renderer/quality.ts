@@ -122,6 +122,7 @@ type ProbeStream = {
   r_frame_rate?: string;
   sample_rate?: string;
   channels?: number;
+  duration?: string;
 };
 
 type ProbeDocument = {
@@ -232,7 +233,7 @@ export async function validateRenderedFile(
     commandRunner?: QualityCommandRunner;
   } = {}
 ): Promise<VideoProbeReport> {
-  let info;
+  let info: Awaited<ReturnType<typeof stat>>;
   try { info = await stat(filePath); } catch { fail('Rendered MP4 output is missing.'); }
   if (!info.isFile() || info.size < 1024) fail('Rendered MP4 is empty or too small to be valid.');
 
@@ -282,7 +283,7 @@ export async function validateThumbnailFile(
   expectedWidth = MASTER_WIDTH,
   expectedHeight = MASTER_HEIGHT
 ): Promise<ThumbnailQualityReport> {
-  let info;
+  let info: Awaited<ReturnType<typeof stat>>;
   try { info = await stat(filePath); } catch { fail('The rendered thumbnail is missing.'); }
   if (!info.isFile() || info.size < 24) fail('The rendered thumbnail is missing or too small to be a valid PNG.');
   const header = await readFile(filePath);
@@ -348,7 +349,7 @@ export async function validateSubtitleFile(
   expectedDurationInFrames: number,
   options: { fps?: number; required?: boolean } = {}
 ): Promise<CaptionQualityReport> {
-  let info;
+  let info: Awaited<ReturnType<typeof stat>>;
   try { info = await stat(filePath); } catch { fail('The generated subtitle file is missing.'); }
   if (!info.isFile()) fail('The generated subtitle file is missing.');
   const content = await readFile(filePath, 'utf8');
