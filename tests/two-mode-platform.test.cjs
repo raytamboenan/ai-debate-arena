@@ -26,6 +26,7 @@ test('both modes can be selected directly and the mode selector can be reopened'
   assert.match(app, /function showModeSelector\(\)/);
   assert.match(app, /setView\('mode-select'\)/);
   assert.match(app, /data-select-mode/);
+  assert.match(app, /activeMode = match\.mode === 'ai' \? 'ai' : 'manual'/);
 });
 
 test('manual setup exposes independent participant types and a minimum-five adaptive round selector', () => {
