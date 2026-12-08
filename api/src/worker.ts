@@ -12,7 +12,7 @@ import type {
   VideoRenderJobPayload,
   VideoQueueJobPayload
 } from './queue.js';
-import { aiDebateQueue, videoQueue } from './queue.js';
+import { aiDebateQueue, redis, videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
@@ -227,6 +227,7 @@ async function shutdown(signal: string) {
   workerLog('info', 'worker.shutdown', { signal });
   await Promise.all([worker.close(), aiDebateWorker.close()]);
   await Promise.all([videoQueue.close(), aiDebateQueue.close()]);
+  await redis.quit();
   await connection.quit();
   await storage.close();
   await pool.end();
