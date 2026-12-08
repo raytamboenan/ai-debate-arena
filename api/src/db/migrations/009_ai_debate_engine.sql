@@ -1,3 +1,9 @@
+CREATE TABLE IF NOT EXISTS ai_debate_budget_guard (
+  guard_id SMALLINT PRIMARY KEY CHECK (guard_id = 1)
+);
+
+INSERT INTO ai_debate_budget_guard (guard_id) VALUES (1) ON CONFLICT (guard_id) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS ai_debate_matches (
   match_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id TEXT NOT NULL REFERENCES app_users(user_id) ON DELETE CASCADE,
