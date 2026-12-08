@@ -71,11 +71,11 @@
   const DOMAIN_PATTERNS = [
     /\b(ekonomi|economic|keuangan|fiskal|pasar|pekerjaan|tenaga kerja)\b/,
     /\b(teknologi|technology|artificial intelligence|kecerdasan buatan|digital|otomasi|data)\b/,
-    /\b(kesehatan|health|medis|rumah sakit|pandemi|vaksin)\b/,
+    /\b(kesehatan|health|healthcare|medical|medis|hospital|rumah sakit|pandemi|pandemic|vaksin|vaccine)\b/,
     /\b(pendidikan|education|sekolah|universitas|kurikulum)\b/,
     /\b(lingkungan|environment|iklim|energi|emisi|keberlanjutan)\b/,
-    /\b(hukum|legal|konstitusi|regulasi|peraturan|hak asasi)\b/,
-    /\b(politik|political|pemerintah|kebijakan publik|demokrasi|pemilu)\b/,
+    /\b(hukum|law|legal|konstitusi|constitution|regulasi|regulation|peraturan|hak asasi|human rights)\b/,
+    /\b(politik|political|pemerintah|government|kebijakan publik|public policy|policy|demokrasi|democracy|pemilu|election)\b/,
     /\b(sosial|social|budaya|masyarakat|kesetaraan|kemiskinan)\b/,
     /\b(etika|ethical|moral|privasi|keamanan|keselamatan)\b/,
     /\b(internasional|global|geopolitik|lintas negara|perdagangan dunia)\b/
@@ -93,7 +93,7 @@
     let rounds = MIN_ROUNDS;
     if (domainCount >= 2) rounds = 6;
     if (domainCount >= 4) rounds = 7;
-    if (/\b(kebijakan|regulasi|implementasi|trade.?off|dampak|anggaran|reformasi)\b/.test(text)) rounds = Math.max(rounds, 7);
+    if (/\b(kebijakan|policy|regulasi|regulation|implementasi|implementation|trade.?off|dampak|impact|anggaran|budget|reformasi|reform)\b/.test(text)) rounds = Math.max(rounds, 7);
     if (/\b(internasional|global|geopolitik|lintas negara|multinasional)\b/.test(text)) rounds = Math.max(rounds, 8);
     if (/\b(multidimensi|multidimensional|multi.?sektor|sistemik|systemic|komprehensif|comprehensive|sangat kompleks|highly complex)\b/.test(text)) rounds = MAX_ROUNDS;
     return clampRoundCount(rounds);
