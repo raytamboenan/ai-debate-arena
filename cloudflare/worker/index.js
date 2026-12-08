@@ -432,7 +432,14 @@ async function retryMatch(request, env, ownerId, matchId) {
   await env.DB.prepare(
     "UPDATE ai_debate_matches SET status = 'queued', error_code = NULL, error_message = NULL, updated_at = ? WHERE match_id = ?"
   ).bind(nowIso(), matchId).run();
-  await env.DEBATE_QUEUE.send({ matchId });
+  try {
+    await env.DEBATE_QUEUE.send({ matchId });
+  } catch (error) {
+    await env.DB.prepare(
+      "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = 'QUEUE_SEND_FAILED', error_message = ?, updated_at = ? WHERE match_id = ?"
+    ).bind(String(error && error.message ? error.message : "Queue unavailable").slice(0, 500), nowIso(), matchId).run();
+    throw new HttpError(503, "QUEUE_UNAVAILABLE", "Antrean pemulihan sedang tidak tersedia. Coba lagi nanti.");
+  }
   await addEvent(env, matchId, "match.requeued", {});
   return { match: await getMatchSnapshot(env, ownerId, matchId) };
 }
@@ -876,16 +883,18 @@ async function handleQueue(batch, env) {
       message.ack();
     } catch (error) {
       const messageText = String(error && error.message ? error.message : error);
-      const quotaFailure = /3036|429|daily free allocation|neurons|quota/i.test(messageText);
+      const quotaFailure = /3036|daily free allocation|neurons|quota/i.test(messageText);
+      const providerBusy = /429|too many requests|capacity/i.test(messageText);
       const attempts = Number(message.attempts || 1);
-      if (quotaFailure || attempts >= 3) {
+      if (quotaFailure || providerBusy || attempts >= 3) {
+        const reason = quotaFailure ? "AI_FREE_QUOTA_REACHED" : (providerBusy ? "AI_PROVIDER_BUSY" : "WORKER_RETRIES_EXHAUSTED");
         if (matchId) {
           await env.DB.prepare(
             "UPDATE ai_debate_matches SET status = 'needs_attention', error_code = ?, error_message = ?, updated_at = ? WHERE match_id = ? AND status NOT IN ('completed', 'cancelled')"
-          ).bind(quotaFailure ? "AI_FREE_QUOTA_REACHED" : "WORKER_RETRIES_EXHAUSTED", messageText.slice(0, 1000), nowIso(), matchId).run();
-          await addEvent(env, matchId, "match.needs_attention", { reason: quotaFailure ? "AI_FREE_QUOTA_REACHED" : "WORKER_RETRIES_EXHAUSTED" });
+          ).bind(reason, messageText.slice(0, 1000), nowIso(), matchId).run();
+          await addEvent(env, matchId, "match.needs_attention", { reason });
         }
-        if (quotaFailure) {
+        if (quotaFailure || providerBusy) {
           message.ack();
         } else {
           // The configured retry ceiling moves this final failed delivery to the DLQ.
