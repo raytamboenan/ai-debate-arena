@@ -125,7 +125,7 @@ The API custom domain is `https://api.aidebate.filmnest.app`. The frontend meta 
 
 ## 7. Session and API security
 
-The browser receives a short-lived guest session in an HttpOnly, Secure cookie. The session token is not exposed to JavaScript and is not stored in localStorage or sessionStorage. The Worker:
+The user activates a guest session from the Fully AI-Driven setup panel. The browser receives a short-lived guest session in an HttpOnly, Secure cookie. The session token is not exposed to JavaScript and is not stored in localStorage or sessionStorage. Session creation is lazy, so Manual mode makes no request to the Cloudflare API. The Worker:
 - accepts browser requests only from `https://aidebate.filmnest.app`;
 - validates the signed guest cookie;
 - rate-limits session creation by hashed client IP;
