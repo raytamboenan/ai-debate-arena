@@ -19,6 +19,7 @@ const testConfig: AppConfig = {
   jwtIssuer: 'ada-test-issuer',
   jwtAudience: 'ada-test-audience',
   corsOrigins: ['http://localhost:5500'],
+  opsMetricsToken: undefined,
   s3Endpoint: 'http://localhost:9000',
   s3Region: 'us-east-1',
   s3Bucket: 'ada-test',
