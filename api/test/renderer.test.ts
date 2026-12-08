@@ -4,6 +4,7 @@ import { buildCaptionCues, toSrt } from '../src/renderer/captions.js';
 import { buildSceneTimeline, compositionDuration, normalizeScenes } from '../src/renderer/timeline.js';
 import { cameraPresentation, cameraTransform } from '../src/renderer/camera.js';
 import { validateRenderInput } from '../src/renderer/quality.js';
+import { buildVoiceActivityRanges, musicVolumeAtFrame, resolveAudioMixSettings, voiceVolumeAtFrame } from '../src/renderer/audio-mix.js';
 
 test('caption cues use actual provider word timing and preserve order', () => {
   const cues = buildCaptionCues([
@@ -26,6 +27,39 @@ test('timeline duration is derived from scene durations and overrides stay isola
   assert.equal(changed[0]?.durationMs, 1000);
   assert.equal(changed[1]?.durationMs, 4000);
   assert.equal(scenes[1]?.durationMs, 2000);
+});
+
+test('audio mix ducks background music around speech with configurable attack and release', () => {
+  const settings = resolveAudioMixSettings({
+    musicEnabled: true, musicLevel: 0.2, voiceLevel: 1,
+    duckingEnabled: true, duckingDepth: 0.75,
+    attackMs: 1000, releaseMs: 1000, fadeInMs: 1000, fadeOutMs: 1000
+  });
+  const ranges = [{ startFrame: 30, endFrame: 60 }];
+  assert.equal(musicVolumeAtFrame(0, 120, settings, ranges), 0);
+  assert.equal(musicVolumeAtFrame(15, 120, settings, ranges), 0.0625);
+  assert.equal(musicVolumeAtFrame(45, 120, settings, ranges), 0.05);
+  assert.equal(musicVolumeAtFrame(75, 120, settings, ranges), 0.125);
+  assert.ok(musicVolumeAtFrame(119, 120, settings, ranges) < 0.01);
+});
+
+test('audio mix builds voice activity from speaker and moderator scenes, excluding listener and judge cards', () => {
+  const scenes = [
+    { sceneId: 'opening', kind: 'opening', durationMs: 1000 },
+    { sceneId: 'speaker', kind: 'speaker', durationMs: 2000 },
+    { sceneId: 'listener', kind: 'listener', durationMs: 1000 },
+    { sceneId: 'judge', kind: 'judge-reveal', durationMs: 1000 },
+    { sceneId: 'closing', kind: 'closing', durationMs: 1000 }
+  ];
+  const ranges = buildVoiceActivityRanges(scenes, buildSceneTimeline(scenes));
+  assert.deepEqual(ranges.map((range) => [range.startFrame, range.endFrame]), [[0, 30], [30, 90], [120, 150]]);
+});
+
+test('voice gain respects transition fades and clamps unsafe gain values', () => {
+  assert.equal(voiceVolumeAtFrame(0, 60, 6, 6, 0.8), 0);
+  assert.equal(voiceVolumeAtFrame(15, 60, 6, 6, 0.8), 0.8);
+  assert.equal(voiceVolumeAtFrame(59, 60, 6, 6, 0.8), 0.13333333333333333);
+  assert.equal(voiceVolumeAtFrame(15, 60, 0, 0, 9), 1.5);
 });
 
 test('renderer preflight rejects missing speaker audio/avatar and moderator narration', () => {
