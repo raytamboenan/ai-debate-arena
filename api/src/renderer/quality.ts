@@ -145,7 +145,7 @@ function parseFrameRate(value: string | undefined): number {
 }
 
 function parseDecibels(output: string, metric: 'mean_volume' | 'max_volume'): number {
-  const match = output.match(new RegExp(metric + ':\\\\s*(-?\\\\d+(?:\\\\.\\\\d+)?|-inf)\\\\s*dB', 'i'));
+  const match = output.match(new RegExp(metric + ':\\s*(-?\\d+(?:\\.\\d+)?|-inf)\\s*dB', 'i'));
   if (!match?.[1]) fail('The rendered audio track did not return a valid ' + metric.replace('_', ' ') + ' measurement.');
   return match[1].toLowerCase() === '-inf' ? Number.NEGATIVE_INFINITY : Number(match[1]);
 }
@@ -297,7 +297,7 @@ export async function validateThumbnailFile(
 }
 
 function parseSrtTimestamp(value: string): number | null {
-  const match = value.match(/^(\\d{2,}):(\\d{2}):(\\d{2}),(\\d{3})$/);
+  const match = value.match(/^(\d{2,}):(\d{2}):(\d{2}),(\d{3})$/);
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -313,18 +313,18 @@ export function inspectSrtContent(
   options: { fps?: number; required?: boolean } = {}
 ): CaptionQualityReport {
   const fps = options.fps || MASTER_FPS;
-  const normalized = content.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n').trim();
+  const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   if (!normalized) {
     if (options.required) fail('Captions are enabled, but the generated SRT file contains no subtitle cues.');
     return { format: 'srt', cueCount: 0 };
   }
 
-  const blocks = normalized.split(/\\n{2,}/);
+  const blocks = normalized.split(/\n{2,}/);
   const durationLimitMs = expectedDurationInFrames * 1000 / fps + 1000 / fps;
   let previousStartMs = -1;
   blocks.forEach((block, index) => {
-    const lines = block.split('\\n');
-    if (lines.length < 3 || Number(lines[0]) !== index + 1 || !/^\\d+$/.test(lines[0] || '')) {
+    const lines = block.split('\n');
+    if (lines.length < 3 || Number(lines[0]) !== index + 1 || !/^\d+$/.test(lines[0] || '')) {
       fail('The SRT subtitle sequence contains a malformed cue or non-sequential index.');
     }
     const timing = (lines[1] || '').split(' --> ');
@@ -335,7 +335,7 @@ export function inspectSrtContent(
     if (startMs < previousStartMs || endMs > durationLimitMs) {
       fail('The SRT subtitle sequence is out of order or extends beyond the rendered video.');
     }
-    if (!lines.slice(2).join('\\n').trim()) fail('The SRT subtitle sequence contains an empty caption.');
+    if (!lines.slice(2).join('\n').trim()) fail('The SRT subtitle sequence contains an empty caption.');
     previousStartMs = startMs;
   });
   return { format: 'srt', cueCount: blocks.length };
