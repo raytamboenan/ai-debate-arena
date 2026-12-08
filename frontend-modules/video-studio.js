@@ -161,6 +161,12 @@
       return '<option value="' + item[0] + '"' + (selected === item[0] ? ' selected' : '') + '>' + item[1] + '</option>';
     }).join('');
   }
+  function defaultCameraMotionForShot(shotId) {
+    if (shotId === 'team-a-close' || shotId === 'team-b-close' || shotId === 'argument-overlay') return 'push-in';
+    if (shotId === 'listener-reaction') return 'static';
+    if (shotId === 'establishing-wide' || shotId === 'closing-wide') return 'pull-out';
+    return 'push-in';
+  }
   function shotOptions(selected) {
     return Schema.SHOTS.map(function (shot) {
       return '<option value="' + shot + '"' + (selected === shot ? ' selected' : '') + '>' + escapeHTML(shotLabel(shot)) + '</option>';
@@ -271,8 +277,9 @@
     const framing = override.framing || 'center';
     const transition = override.transition || scene.transition;
     const captions = override.captions !== false;
-    const cameraMotion = override.cameraMotion || scene.cameraMotion || 'push-in';
+    const cameraMotion = override.cameraMotion || scene.cameraMotion || defaultCameraMotionForShot(shot);
     const reaction = override.reaction || scene.reaction || 'attentive';
+    const overlayText = override.overlayText || scene.overlayText || scene.title;
     const cameraOptions = [
       ['static', 'Static'], ['push-in', 'Slow push-in'], ['pull-out', 'Slow pull-out'],
       ['pan-left', 'Pan left'], ['pan-right', 'Pan right']
@@ -289,6 +296,7 @@
       '<label class="studio-field"><span>FRAMING</span><select data-scene-setting="framing"><option value="center"' + (framing === 'center' ? ' selected' : '') + '>Center</option><option value="left"' + (framing === 'left' ? ' selected' : '') + '>Left bias</option><option value="right"' + (framing === 'right' ? ' selected' : '') + '>Right bias</option><option value="wide"' + (framing === 'wide' ? ' selected' : '') + '>Wide crop</option></select></label>' +
       '<label class="studio-field"><span>CAMERA MOTION</span><select data-scene-setting="cameraMotion">' + cameraOptions + '</select></label>' +
       (scene.kind === 'listener' ? '<label class="studio-field"><span>LISTENER EXPRESSION</span><select data-scene-setting="reaction">' + reactionOptions + '</select></label>' : '') +
+      (shot === 'argument-overlay' ? '<label class="studio-field"><span>OVERLAY TEXT</span><input type="text" maxlength="180" data-scene-setting="overlayText" value="' + escapeHTML(overlayText) + '"></label>' : '') +
       '<label class="studio-field"><span>TRANSITION</span><select data-scene-setting="transition">' + transitionOptions(transition) + '</select></label>' +
       '<label class="studio-toggle"><input type="checkbox" data-scene-setting="captions"' + (captions ? ' checked' : '') + '><span>Show captions in this scene</span></label>' +
       '<div class="studio-editor-note">Camera movement and transitions are applied by the Remotion renderer. Scene timing remains separate from the source debate.</div>' +
@@ -320,9 +328,9 @@
         ? 'Assign an avatar to Team ' + team + ' before uploading its reaction footage.'
         : uploaded
           ? 'A reusable ' + expression + ' clip is recorded for ' + (avatar ? avatar.name : 'the assigned avatar') + '. You can replace it by uploading another MP4.'
-          : 'Upload a short, silent MP4 reaction clip for ' + (avatar ? avatar.name : 'the assigned avatar') + '. This clip is reused for matching listener scenes.';
+          : 'Upload a short MP4 reaction clip for ' + (avatar ? avatar.name : 'the assigned avatar') + '. This clip is reused for matching listener scenes.';
     return '<div class="studio-media-generation studio-listener-upload">' +
-      '<div class="studio-media-generation-head"><strong>Listener reaction asset</strong><span>MP4 · SILENT</span></div>' +
+      '<div class="studio-media-generation-head"><strong>Listener reaction asset</strong><span>MP4 · MUTED</span></div>' +
       '<p>' + escapeHTML(status) + '</p>' +
       '<label class="studio-field"><span>REACTION CLIP</span><input type="file" accept="video/mp4,.mp4" data-listener-reaction-file data-scene-id="' + escapeHTML(scene.sceneId) + '"' + (canUpload ? '' : ' disabled') + '></label>' +
       '<label class="studio-toggle"><input type="checkbox" data-listener-rights><span>I own this clip or have permission to use it commercially.</span></label>' +
