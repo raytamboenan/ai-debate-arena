@@ -12,6 +12,7 @@ on:
       - feature/video-production-studio-phase-5
       - feature/video-production-studio-phase-6
       - feature/dual-debate-modes
+      - feature/fully-ai-debate-engine
   pull_request:
     branches:
       - main
@@ -34,6 +35,8 @@ jobs:
         run: |
           node --check app.js
           node --check frontend-modules/api-client.js
+          node --check frontend-modules/ai-debate-ui.js
+          node --check frontend-modules/api-client.js
           node --check frontend-modules/judge-evaluations.js
           node --check frontend-modules/video-studio.js
           node --check frontend-modules/avatar-library.js
@@ -47,3 +50,5 @@ jobs:
         run: node --test tests/video-studio-phase6.test.cjs
       - name: Run dual debate mode tests
         run: node --test tests/dual-mode.test.cjs
+      - name: Run Fully AI-Driven debate UI tests
+        run: node --test tests/ai-debate-ui.test.cjs
