@@ -12,7 +12,7 @@ import type {
   VideoRenderJobPayload,
   VideoQueueJobPayload
 } from './queue.js';
-import { videoQueue } from './queue.js';
+import { aiDebateQueue, videoQueue } from './queue.js';
 import { PrivateObjectStorage } from './storage.js';
 import { StudioService } from './services.js';
 import { ResponseEvaluationService } from './services/evaluations.js';
@@ -60,10 +60,10 @@ const mediaService = new MediaGenerationService(
 
 const renderService = new VideoRenderService(pool, videoQueue, storage);
 
-function workerLog(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) {
+function workerLog(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}, serviceName = 'ada-video-studio-worker') {
   const line = JSON.stringify({
     timestamp: new Date().toISOString(),
-    service: 'ada-video-studio-worker',
+    service: serviceName,
     level,
     event,
     ...fields
@@ -79,11 +79,6 @@ const worker = new Worker<VideoQueueJobPayload>(
     if (job.name === 'delete-project-assets') {
       await service.processProjectCleanup(job.data as CleanupJobPayload);
       return { deleted: true };
-    }
-    if (job.name === 'run-ai-debate') {
-      const payload = job.data as AIDebateJobPayload;
-      await aiDebateService.processMatch(payload.matchId, payload.ownerId);
-      return { debated: payload.matchId };
     }
     if (job.name === 'evaluate-response-batch') {
       const payload = job.data as JudgeEvaluationBatchJobPayload;
@@ -123,6 +118,50 @@ const worker = new Worker<VideoQueueJobPayload>(
   }
 );
 
+const aiDebateWorker = new Worker<AIDebateJobPayload>(
+  'ada-ai-debate',
+  async (job: Job<AIDebateJobPayload>) => {
+    if (job.name !== 'run-ai-debate') throw new Error('Unsupported AI Debate queue job: ' + job.name);
+    await aiDebateService.processMatch(job.data.matchId, job.data.ownerId);
+    return { debated: job.data.matchId };
+  },
+  {
+    connection,
+    concurrency: Math.max(1, Math.min(config.debateWorkerConcurrency, os.availableParallelism())),
+    lockDuration: 300000
+  }
+);
+
+aiDebateWorker.on('active', (job) => {
+  workerLog('info', 'match.active', { jobId: job.id, matchId: job.data.matchId, attemptsMade: job.attemptsMade }, 'ada-ai-debate-worker');
+});
+aiDebateWorker.on('completed', (job) => {
+  workerLog('info', 'match.completed', { jobId: job.id, matchId: job.data.matchId }, 'ada-ai-debate-worker');
+});
+aiDebateWorker.on('stalled', (jobId) => {
+  workerLog('warn', 'match.stalled', { jobId }, 'ada-ai-debate-worker');
+});
+aiDebateWorker.on('error', (error) => {
+  workerLog('error', 'worker.error', { error: error.message }, 'ada-ai-debate-worker');
+});
+aiDebateWorker.on('failed', async (job, error) => {
+  workerLog('error', 'match.failed', {
+    jobId: job?.id,
+    matchId: job?.data.matchId,
+    attemptsMade: job?.attemptsMade,
+    error: error.message
+  }, 'ada-ai-debate-worker');
+  if (!job || job.attemptsMade < Number(job.opts.attempts || 1)) return;
+  try {
+    await aiDebateService.markQueueFailure(job.data.matchId, error);
+  } catch (markError) {
+    workerLog('error', 'match.failure_state_persist_failed', {
+      matchId: job.data.matchId,
+      error: markError instanceof Error ? markError.message : String(markError)
+    }, 'ada-ai-debate-worker');
+  }
+});
+
 worker.on('active', (job) => {
   workerLog('info', 'job.active', {
     jobId: job.id, name: job.name, attemptsMade: job.attemptsMade,
@@ -160,11 +199,6 @@ worker.on('failed', async (job, error) => {
         job.attemptsMade,
         Number(job.opts.attempts || 1)
       );
-    } else if (job.name === 'run-ai-debate') {
-      const payload = job.data as AIDebateJobPayload;
-      if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
-        await aiDebateService.markQueueFailure(payload.matchId, error);
-      }
     } else if (job.name === 'evaluate-response-batch') {
       const payload = job.data as JudgeEvaluationBatchJobPayload;
       if (job.attemptsMade >= Number(job.opts.attempts || 1)) {
@@ -191,8 +225,8 @@ worker.on('failed', async (job, error) => {
 
 async function shutdown(signal: string) {
   workerLog('info', 'worker.shutdown', { signal });
-  await worker.close();
-  await videoQueue.close();
+  await Promise.all([worker.close(), aiDebateWorker.close()]);
+  await Promise.all([videoQueue.close(), aiDebateQueue.close()]);
   await connection.quit();
   await storage.close();
   await pool.end();
@@ -202,7 +236,7 @@ async function shutdown(signal: string) {
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
-worker.waitUntilReady().then(async () => {
+Promise.all([worker.waitUntilReady(), aiDebateWorker.waitUntilReady()]).then(async () => {
   await videoQueue.add('prune-render-retention', { retentionJob: true }, {
     jobId: 'ada-render-retention-daily',
     repeat: { every: 24 * 60 * 60 * 1000 },
@@ -211,6 +245,7 @@ worker.waitUntilReady().then(async () => {
   });
   workerLog('info', 'retention.schedule_ready', { intervalHours: 24 });
   workerLog('info', 'worker.ready', { concurrency: Math.max(1, Math.min(config.videoWorkerConcurrency, os.availableParallelism())), cpuCount: os.availableParallelism() });
+  workerLog('info', 'worker.ready', { concurrency: Math.max(1, Math.min(config.debateWorkerConcurrency, os.availableParallelism())), cpuCount: os.availableParallelism() }, 'ada-ai-debate-worker');
 }).catch((error: unknown) => {
   workerLog('error', 'worker.start_failed', { error: error instanceof Error ? error.message : String(error) });
   process.exit(1);
