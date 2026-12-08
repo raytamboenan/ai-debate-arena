@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 const input = "wrangler.jsonc";
 const output = process.env.WRANGLER_OUTPUT || "wrangler.deploy.jsonc";
-const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID || "00000000-0000-0000-0000-000000000000";
+const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID || "00000000-0000-4000-8000-000000000000";
 
 if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(databaseId)) {
   throw new Error("CLOUDFLARE_D1_DATABASE_ID must be a valid UUID.");
