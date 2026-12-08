@@ -192,6 +192,52 @@ test('Studio exposes music upload, voice gain, and automatic ducking controls', 
   assert.equal(updated.projects[0].config.audio.voiceLevel, 110);
 });
 
+test('Studio displays the final video QA report and quality-check failure details', () => {
+  const app = bootStudio(createMatch());
+  app.window.ADAVideoStudio.render();
+  const createButton = {
+    getAttribute(name) { return name === 'data-studio-action' ? 'create-project' : null; }
+  };
+  app.listeners.click({
+    target: { closest(selector) { return selector === '[data-studio-action]' ? createButton : null; } }
+  });
+
+  const saved = JSON.parse(app.window.localStorage.getItem('ai-debate-video-projects-v1'));
+  saved.projects[0].renderJob = {
+    status: 'completed',
+    stage: 'completed',
+    progress: 100,
+    result: {
+      qualityReport: {
+        status: 'passed',
+        profile: 'ada-master-1080p30',
+        video: { audio: { maxVolumeDb: -1.2 } },
+        captions: { cueCount: 24 }
+      }
+    }
+  };
+  app.window.localStorage.setItem('ai-debate-video-projects-v1', JSON.stringify(saved));
+  app.window.ADAVideoStudio.render();
+
+  assert.match(app.rootElement.innerHTML, /FINAL VIDEO QA · PASSED/);
+  assert.match(app.rootElement.innerHTML, /H\.264 · AAC · 1920×1080 · 30 FPS/);
+  assert.match(app.rootElement.innerHTML, /Audio peak -1\.2 dBFS · 24 subtitle cues/);
+  assert.match(app.rootElement.innerHTML, /Phase 8 · QA/);
+
+  saved.projects[0].renderJob = {
+    status: 'failed',
+    stage: 'failed',
+    progress: 96,
+    errorCode: 'RENDER_OUTPUT_INVALID',
+    errorMessage: 'The master video must be exactly 1920×1080.'
+  };
+  app.window.localStorage.setItem('ai-debate-video-projects-v1', JSON.stringify(saved));
+  app.window.ADAVideoStudio.render();
+  assert.match(app.rootElement.innerHTML, /FINAL VIDEO QA · FAILED/);
+  assert.match(app.rootElement.innerHTML, /RENDER_OUTPUT_INVALID/);
+  assert.match(app.rootElement.innerHTML, /exactly 1920×1080/);
+});
+
 test('API client remains offline until a backend URL is configured', async () => {
   const app = bootStudio(createMatch());
   assert.equal(app.window.ADAVideoStudioAPI.isConfigured(), false);
