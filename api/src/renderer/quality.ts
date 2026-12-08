@@ -202,7 +202,7 @@ export function inspectProbeDocument(
   const expectedDurationSeconds = expectedDurationInFrames === undefined
     ? undefined
     : expectedDurationInFrames / fps;
-  const durationTolerance = Math.max(0.08, 2 / fps);
+  const durationTolerance = 2 / fps;
   if (expectedDurationSeconds !== undefined && Math.abs(durationSeconds - expectedDurationSeconds) > durationTolerance) {
     fail('The rendered MP4 duration does not match the scene timeline within two frames.');
   }
