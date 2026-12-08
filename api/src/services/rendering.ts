@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { LocalRenderAssetCache, type RenderAssetCacheLease } from '../renderer/asset-cache.js';
+import { config as appConfig } from '../config.js';
 import type { Queue } from 'bullmq';
 import type { Pool as PgPool } from 'pg';
 import type { PrivateObjectStorage } from '../storage.js';
@@ -9,7 +11,7 @@ import type { VideoQueueJobPayload, VideoRenderJobPayload } from '../queue.js';
 import { renderToMp4, type RenderSegmentCheckpoint, type RenderSegmentOutput } from '../renderer/render.js';
 import { RenderQualityError } from '../renderer/quality.js';
 import { compositionDuration, normalizeScenes } from '../renderer/timeline.js';
-import { buildRenderSegments } from '../renderer/segments.js';
+import { assertRenderDurationWithinLimit, buildRenderSegments } from '../renderer/segments.js';
 import type { ListenerReactionExpression, RendererAsset, RendererScene } from '../renderer/types.js';
 import { buildFinalVerdict, buildResponseJudgeCard, resolveResponseEvaluation } from '../renderer/judging.js';
 import { sha256Json } from '../hash.js';
@@ -64,16 +66,21 @@ type JudgeBatchSnapshot = {
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export class VideoRenderService {
-  constructor(private readonly pool: PgPool, private readonly queue: Queue<VideoQueueJobPayload>, private readonly storage: PrivateObjectStorage) {}
+  private readonly assetCache: LocalRenderAssetCache;
+
+  constructor(private readonly pool: PgPool, private readonly queue: Queue<VideoQueueJobPayload>, private readonly storage: PrivateObjectStorage) {
+    this.assetCache = new LocalRenderAssetCache(appConfig.videoRenderCacheDir, appConfig.videoRenderCacheMaxBytes);
+  }
 
   async requestRender(ownerId: string, projectId: string, type: 'preview' | 'render') {
     const project = await this.loadProject(ownerId, projectId);
     const scenes = normalizeScenes(project.scene_plan, project.scene_overrides, type === 'preview');
+    assertRenderDurationWithinLimit(compositionDuration(scenes), appConfig.videoRenderMaxDurationSeconds);
     const assets = await this.loadAssets(ownerId, projectId);
     const judging = await this.loadJudgeData(ownerId, project);
     const avatarAssignments = this.avatarAssignments(project.config);
     this.preflight(scenes, assets, type === 'preview', avatarAssignments);
-    const renderInputHash = digest({ rendererVersion: 'ada-remotion-segment-v1', segmentFrames: 900, scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
+    const renderInputHash = digest({ rendererVersion: 'ada-remotion-segment-v1', segmentFrames: appConfig.videoRenderSegmentFrames, scenes, config: project.config, judging, assets: assets.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null })) });
     const key = 'video-render:' + projectId + ':' + type + ':' + renderInputHash;
     const client = await this.pool.connect();
     let jobId: string;
@@ -254,15 +261,17 @@ export class VideoRenderService {
     const judging = await this.loadJudgeData(ownerId, project);
     const avatarAssignments = this.avatarAssignments(project.config);
     this.preflight(scenes, rows, preview, avatarAssignments);
+    const durationInFrames = compositionDuration(scenes);
+    assertRenderDurationWithinLimit(durationInFrames, appConfig.videoRenderMaxDurationSeconds);
     const renderInputHash = digest({
       rendererVersion: 'ada-remotion-segment-v1',
-      segmentFrames: 900,
+      segmentFrames: appConfig.videoRenderSegmentFrames,
       scenes,
       config: project.config,
       judging,
       assets: rows.map((asset) => ({ id: asset.asset_id, kind: asset.kind, sha256: asset.sha256 || null }))
     });
-    const segmentPlan = buildRenderSegments(compositionDuration(scenes), 900);
+    const segmentPlan = buildRenderSegments(durationInFrames, appConfig.videoRenderSegmentFrames);
     const ownerPrefix = createHash('sha256').update(ownerId).digest('hex').slice(0, 24);
     for (const segment of segmentPlan.segments) {
       const suffix = String(segment.index).padStart(4, '0');
@@ -287,8 +296,19 @@ export class VideoRenderService {
       throw new Error('Render segment checkpoints do not match the current render plan.');
     }
     const resumeSegments: RenderSegmentCheckpoint[] = [];
+    const cacheLeases: RenderAssetCacheLease[] = [];
     const temporary = await mkdtemp(path.join(os.tmpdir(), 'ada-render-job-'));
     try {
+      const acquireAsset = async (asset: AssetRow, extension: string) => {
+        const lease = await this.assetCache.acquire(
+          ownerId + ':' + (asset.sha256?.trim() || asset.object_key),
+          extension,
+          () => this.storage.getObject(asset.object_key),
+          asset.sha256
+        );
+        cacheLeases.push(lease);
+        return lease.path;
+      };
       for (const row of segmentRows.rows) {
         const planned = segmentPlan.segments[row.segment_index];
         if (!planned || planned.startFrame !== row.start_frame || planned.endFrame !== row.end_frame || row.input_hash.trim() !== renderInputHash) {
@@ -336,16 +356,15 @@ export class VideoRenderService {
       for (let index = 0; index < audioRows.length; index += 1) {
         const audio = audioRows[index]!;
         const metadata = audio.metadata;
-        const audioPath = path.join(temporary, audio.asset_id + path.extname(audio.content_type === 'audio/wav' ? '.wav' : '.mp3'));
-        await writeFile(audioPath, await this.storage.getObject(audio.object_key));
+        const audioExtension = audio.content_type === 'audio/wav' ? '.wav' : '.mp3';
+        const audioPath = await acquireAsset(audio, audioExtension);
         const role = metadata.role;
         if (role !== 'A' && role !== 'B' && role !== 'moderator') continue;
         const turnId = typeof metadata.turnId === 'string' ? metadata.turnId : null;
         const video = rows.find((row) => row.kind === 'avatar_video' && row.metadata.role === role && row.metadata.turnId === turnId);
         let videoPath: string | undefined;
         if (video) {
-          videoPath = path.join(temporary, video.asset_id + '.mp4');
-          await writeFile(videoPath, await this.storage.getObject(video.object_key));
+          videoPath = await acquireAsset(video, '.mp4');
         }
         const alignment = Array.isArray(metadata.alignment) ? metadata.alignment as RendererAsset['alignment'] : [];
         rendererAssets.push({
@@ -372,8 +391,7 @@ export class VideoRenderService {
             (expression !== 'attentive' && expression !== 'thinking' && expression !== 'skeptical' && expression !== 'confident') ||
             typeof avatarId !== 'string' || !avatarId) continue;
         if (avatarAssignments[team] !== avatarId) continue;
-        const videoSourcePath = path.join(temporary, reaction.asset_id + '-listener.mp4');
-        await writeFile(videoSourcePath, await this.storage.getObject(reaction.object_key));
+        const videoSourcePath = await acquireAsset(reaction, '.mp4');
         listenerReactions.push({
           team,
           avatarId,
@@ -395,8 +413,7 @@ export class VideoRenderService {
           });
         }
         const extension = musicBedRow.content_type === 'audio/wav' ? '.wav' : '.mp3';
-        const audioSourcePath = path.join(temporary, musicBedRow.asset_id + '-music' + extension);
-        await writeFile(audioSourcePath, await this.storage.getObject(musicBedRow.object_key));
+        const audioSourcePath = await acquireAsset(musicBedRow, extension);
         musicBed = {
           audioSourcePath,
           durationMs: Number(musicBedRow.metadata.durationMs || 0)
@@ -433,7 +450,11 @@ export class VideoRenderService {
         finalVerdict: judging.finalVerdict,
         outputDirectory,
         segmentOptions: {
-          framesPerSegment: 900,
+          framesPerSegment: appConfig.videoRenderSegmentFrames,
+          concurrency: Math.max(1, Math.min(appConfig.videoRenderConcurrency, Math.floor(os.availableParallelism() / Math.max(1, appConfig.videoWorkerConcurrency)))),
+          offthreadVideoThreads: Math.max(1, Math.min(appConfig.videoRenderOffthreadVideoThreads, os.availableParallelism())),
+          offthreadVideoCacheSizeInBytes: appConfig.videoRenderOffthreadVideoCacheBytes,
+          timeoutInMilliseconds: appConfig.videoRenderTimeoutMs,
           resumeSegments,
           onSegmentStarted: async (segment) => {
             await this.pool.query(
@@ -507,7 +528,10 @@ export class VideoRenderService {
       await this.pool.query("UPDATE render_jobs SET status='completed',stage='completed',progress=100,result=$3::jsonb,completed_at=NOW(),updated_at=NOW() WHERE job_id=$1 AND owner_id=$2", [jobId, ownerId, JSON.stringify(result)]);
       await this.pool.query("UPDATE video_projects SET status='completed',preview_state=$2,updated_at=NOW() WHERE project_id=$1 AND owner_id=$3", [projectId, preview ? 'generated' : 'rendered', ownerId]);
       return result;
-    } finally { await rm(temporary, { recursive: true, force: true }); }
+    } finally {
+      await Promise.all(cacheLeases.map((lease) => lease.release().catch(() => undefined)));
+      await rm(temporary, { recursive: true, force: true });
+    }
   }
 
   async markFailure(jobId: string, error: Error) {
