@@ -1,4 +1,16 @@
-# AI Debate Arena 2.0 · Free Edition
+# AI Debate Arena
+
+Arena debat dengan dua mode: **Debat Manual** tanpa API dan **Fully AI-Driven** yang mengotomatisasi debater, moderator, serta panel juri melalui backend.
+
+## Mode sistem
+
+- **Debat Manual:** pengguna bebas menentukan peserta sebagai AI eksternal, manusia, tim campuran, atau jenis khusus. Prompt dan respons dikelola melalui copy-paste/input langsung. Mesin debat manual tidak memanggil API; transkrip dan penilaian manual disimpan di browser.
+- **Fully AI-Driven:** dirancang untuk menjalankan opening, argumentasi, rebuttal, closing, moderator, dan lima juri secara otomatis. Jumlah babak menyesuaikan topik dengan minimum lima babak. Mode ini sudah memiliki halaman setup dan status kesiapan, tetapi tombol mulai tetap dikunci sampai layanan debater, moderator, final jury, autentikasi, dan kontrol biaya backend selesai dibangun serta diuji.
+- Pengguna dapat kembali ke pemilih mode kapan saja. Riwayat mode manual dan AI disimpan sebagai pertandingan terpisah; data pertandingan lama dimigrasikan ke Debat Manual.
+
+Keputusan produk dan kriteria penerimaan lengkap: [Dual Debate Mode Decision](./docs/DUAL_DEBATE_MODE_DECISION.md).
+
+## Fitur Debat Manual v2.0
 
 Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual**, moderator netral, lima juri manual, penyimpanan lokal, dan ekspor hasil.
 
