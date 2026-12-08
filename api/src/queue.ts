@@ -16,10 +16,11 @@ export type CleanupJobPayload = {
   renderJobId: string;
 };
 
+export type AIDebateJobPayload = { matchId: string; ownerId: string };
 export type JudgeEvaluationBatchJobPayload = { batchId: string; ownerId: string };
 export type JudgeEvaluationRetryJobPayload = { batchId: string; ownerId: string; judgeId: string };
 export type { MediaGenerationJobPayload };
-export type VideoQueueJobPayload = CleanupJobPayload | JudgeEvaluationBatchJobPayload | JudgeEvaluationRetryJobPayload | MediaGenerationJobPayload | VideoRenderJobPayload | RenderRetentionJobPayload;
+export type VideoQueueJobPayload = CleanupJobPayload | AIDebateJobPayload | JudgeEvaluationBatchJobPayload | JudgeEvaluationRetryJobPayload | MediaGenerationJobPayload | VideoRenderJobPayload | RenderRetentionJobPayload;
 
 export const videoQueue = new Queue<VideoQueueJobPayload>('ada-video-studio', {
   connection: redis,
