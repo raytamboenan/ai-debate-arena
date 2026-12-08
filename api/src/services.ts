@@ -43,6 +43,8 @@ type JobRow = {
   created_at: Date;
   started_at: Date | null;
   completed_at: Date | null;
+  segment_count?: number | string;
+  completed_segments?: number | string;
 };
 
 function projectDto(row: ProjectRow) {
@@ -81,7 +83,11 @@ function jobDto(row: JobRow) {
     result: row.result || null,
     createdAt: row.created_at,
     startedAt: row.started_at,
-    completedAt: row.completed_at
+    completedAt: row.completed_at,
+    segments: row.segment_count === undefined ? null : {
+      total: Number(row.segment_count),
+      completed: Number(row.completed_segments || 0)
+    }
   };
 }
 
@@ -456,9 +462,11 @@ export class StudioService {
 
   async getJob(ownerId: string, jobId: string) {
     const result = await this.pool.query<JobRow>(
-      `SELECT job_id, project_id, job_type, status, stage, progress, attempt_count,
-              error_code, error_message, result, created_at, started_at, completed_at
-       FROM render_jobs WHERE job_id = $1 AND owner_id = $2`,
+      `SELECT r.job_id, r.project_id, r.job_type, r.status, r.stage, r.progress, r.attempt_count,
+              r.error_code, r.error_message, r.result, r.created_at, r.started_at, r.completed_at,
+              (SELECT COUNT(*) FROM render_segments s WHERE s.job_id = r.job_id) AS segment_count,
+              (SELECT COUNT(*) FROM render_segments s WHERE s.job_id = r.job_id AND s.status = 'completed') AS completed_segments
+       FROM render_jobs r WHERE r.job_id = $1 AND r.owner_id = $2`,
       [jobId, ownerId]
     );
     const row = result.rows[0];
@@ -519,6 +527,10 @@ export class StudioService {
       'SELECT asset_id, object_key FROM media_assets WHERE project_id = $1 AND owner_id = $2',
       [payload.projectId, payload.ownerId]
     );
+    const segments = await this.pool.query<{ video_object_key: string; audio_object_key: string }>(
+      'SELECT video_object_key, audio_object_key FROM render_segments WHERE project_id = $1 AND owner_id = $2',
+      [payload.projectId, payload.ownerId]
+    );
 
     for (let index = 0; index < assets.rows.length; index += 1) {
       const asset = assets.rows[index];
@@ -529,6 +541,11 @@ export class StudioService {
         "UPDATE render_jobs SET progress = $2, stage = 'deleting_assets', updated_at = NOW() WHERE job_id = $1",
         [payload.renderJobId, progress]
       );
+    }
+
+    for (const segment of segments.rows) {
+      await this.storage.deleteObject(segment.video_object_key);
+      await this.storage.deleteObject(segment.audio_object_key);
     }
 
     await this.transaction(async (client) => {
