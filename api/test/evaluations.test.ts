@@ -25,6 +25,7 @@ const testConfig: AppConfig = {
   authIssuer: undefined,
   authAudience: undefined,
   authAllowedAlgorithms: ['RS256', 'ES256'],
+  debateWorkerConcurrency: 1,
   corsOrigins: ['http://localhost:5500'],
   s3Endpoint: 'http://localhost:9000',
   s3Region: 'us-east-1',
