@@ -402,6 +402,10 @@ async function createMatch(request, env, ownerId) {
 
 async function cancelMatch(request, env, ownerId, matchId) {
   assertAllowedOrigin(request, env);
+  const existing = await env.DB.prepare(
+    "SELECT status FROM ai_debate_matches WHERE match_id = ? AND owner_id = ?"
+  ).bind(matchId, ownerId).first();
+  if (!existing) throw new HttpError(404, "MATCH_NOT_FOUND", "Pertandingan tidak ditemukan.");
   await env.DB.prepare(
     "UPDATE ai_debate_matches SET status = 'cancelled', updated_at = ? " +
     "WHERE match_id = ? AND owner_id = ? AND status NOT IN ('completed', 'failed', 'needs_attention', 'cancelled')"
