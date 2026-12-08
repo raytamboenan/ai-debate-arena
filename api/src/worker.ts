@@ -118,6 +118,9 @@ worker.on('completed', (job) => {
 
 worker.on('stalled', (jobId) => {
   workerLog('warn', 'job.stalled', { jobId });
+  void renderService.recordStalledQueueJob(String(jobId)).catch((error: unknown) => {
+    workerLog('error', 'job.stalled_event_persist_failed', { jobId, error: error instanceof Error ? error.message : String(error) });
+  });
 });
 
 worker.on('error', (error) => {
