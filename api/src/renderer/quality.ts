@@ -140,7 +140,10 @@ function fail(message: string): never {
 
 function parseFrameRate(value: string | undefined): number {
   if (!value) return Number.NaN;
-  const [numerator, denominator] = value.split('/').map(Number);
+  const parts = value.split('/');
+  if (parts.length !== 2) return Number.NaN;
+  const numerator = Number(parts[0]);
+  const denominator = Number(parts[1]);
   if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) return Number.NaN;
   return numerator / denominator;
 }
