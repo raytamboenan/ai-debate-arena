@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises';
+import type { ListenerReactionAsset, ListenerReactionExpression } from './types.js';
 
 export async function validateRenderedFile(path: string): Promise<{ sizeBytes: number }> {
   const info = await stat(path);
@@ -7,8 +8,25 @@ export async function validateRenderedFile(path: string): Promise<{ sizeBytes: n
 }
 
 export function validateRenderInput(input: {
-  scenes: Array<{ sceneId: string; durationMs: number; kind: string; sourceTurnId?: string | null; speakerTeam?: 'A' | 'B' | null; moderatorScript?: 'opening' | 'transition' | 'closing' | null }>;
-  assets: Array<{ role: 'A' | 'B' | 'moderator'; turnId: string | null; moderatorScript?: 'opening' | 'transition' | 'closing' | null; audioPath: string; videoPath?: string; lipSyncStatus?: 'verified' | 'unverified' | null }>;
+  scenes: Array<{
+    sceneId: string;
+    durationMs: number;
+    kind: string;
+    sourceTurnId?: string | null;
+    speakerTeam?: 'A' | 'B' | null;
+    moderatorScript?: 'opening' | 'transition' | 'closing' | null;
+    reaction?: ListenerReactionExpression;
+  }>;
+  assets: Array<{
+    role: 'A' | 'B' | 'moderator';
+    turnId: string | null;
+    moderatorScript?: 'opening' | 'transition' | 'closing' | null;
+    audioPath: string;
+    videoPath?: string;
+    lipSyncStatus?: 'verified' | 'unverified' | null;
+  }>;
+  listenerReactions?: ListenerReactionAsset[];
+  avatarAssignments?: { A: string; B: string };
   preview: boolean;
 }): void {
   if (!input.scenes.length) throw new Error('The render timeline has no scenes.');
@@ -21,6 +39,15 @@ export function validateRenderInput(input: {
       if (!input.preview && asset.lipSyncStatus !== 'verified') {
         throw new Error('A final render requires verified lip-sync for every speaker avatar asset.');
       }
+    }
+    if (scene.kind === 'listener' && !input.preview) {
+      const team = scene.speakerTeam;
+      const avatarId = team ? input.avatarAssignments?.[team] : '';
+      const expression = scene.reaction || 'attentive';
+      const asset = input.listenerReactions?.find((item) =>
+        item.team === team && item.avatarId === avatarId && item.expression === expression && Boolean(item.videoPath)
+      );
+      if (!asset) throw new Error('A final render requires a matching uploaded listener reaction clip for the assigned avatar and expression.');
     }
     if (scene.kind === 'opening' || scene.kind === 'transition' || scene.kind === 'closing') {
       const script = scene.moderatorScript || scene.kind;
