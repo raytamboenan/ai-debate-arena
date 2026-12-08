@@ -19,6 +19,8 @@ test('Fully AI-Driven setup and live match views are loaded by the application',
   assert.match(appSource, /'ai-debate'/);
   assert.match(appSource, /ADAAIDebateUI\.renderSetup/);
   assert.match(appSource, /ADAAIDebateUI\.renderMatch/);
+  assert.match(appSource, /ADAAIDebateUI\.onViewChange\(view\)/);
+  assert.match(aiUI, /if \(view !== 'ai-debate'\)/);
 });
 
 test('AI debate setup exposes language, position, topic, and the five-round minimum', () => {
