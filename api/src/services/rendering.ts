@@ -314,7 +314,7 @@ export class VideoRenderService {
         teamB: project.snapshot.teamB.name,
         scenes, assets: rendererAssets, listenerReactions: listenerReactions.map((item) => ({
           team: item.team, avatarId: item.avatarId, expression: item.expression,
-          videoPath: item.videoSourcePath, durationMs: item.durationMs
+          videoSourcePath: item.videoSourcePath, durationMs: item.durationMs
         })), avatarAssignments,
         captionsEnabled: captions.enabled !== false,
         musicLevel: Number(music.level || 0),
