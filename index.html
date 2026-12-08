@@ -31,7 +31,12 @@
       </nav>
       <div class="topbar-right hidden" id="topbar-right">
         <span class="local-indicator"><i></i> MODE SELECTED</span>
-        <button class="button button-ghost mode-switch-button" id="nav-mode-switch" type="button">Ganti mode</button>
+        <button class="button button-ghost mode-switch-button" id="nav-mode-switch" type="button" aria-expanded="false" aria-controls="mode-switch-menu">Ganti mode</button>
+        <div class="mode-switch-menu hidden" id="mode-switch-menu" role="menu" aria-label="Pindah mode debat">
+          <button type="button" role="menuitem" data-select-mode="manual">Debat Manual</button>
+          <button type="button" role="menuitem" data-select-mode="ai">Fully AI-Driven</button>
+          <button type="button" role="menuitem" data-action="back-mode-select">Halaman pilih mode</button>
+        </div>
         <button class="icon-button" id="backup-button" type="button" title="Ekspor cadangan" aria-label="Ekspor cadangan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
     </header>
