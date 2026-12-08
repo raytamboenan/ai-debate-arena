@@ -63,6 +63,32 @@ test('upload schema accepts only allowlisted media content types', () => {
   assert.equal(invalid.success, false);
 });
 
+test('music bed uploads accept only MP3/WAV with explicit commercial-use rights metadata', () => {
+  const base = {
+    kind: 'music_bed' as const,
+    filename: 'arena-theme.mp3',
+    contentType: 'audio/mpeg' as const,
+    sizeBytes: 8192,
+    metadata: {
+      rightsConfirmed: true as const,
+      licenseType: 'licensed' as const,
+      attribution: 'Composer and license reference'
+    }
+  };
+  assert.equal(uploadUrlSchema.safeParse(base).success, true);
+  assert.equal(uploadUrlSchema.safeParse({ ...base, contentType: 'audio/wav', filename: 'arena-theme.wav' }).success, true);
+  assert.equal(uploadUrlSchema.safeParse({ ...base, metadata: undefined }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({
+    ...base,
+    metadata: { ...base.metadata, rightsConfirmed: false }
+  }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({ ...base, contentType: 'video/mp4' }).success, false);
+  assert.equal(uploadUrlSchema.safeParse({
+    ...base,
+    metadata: { ...base.metadata, licenseType: 'unknown' }
+  }).success, false);
+});
+
 test('listener reaction uploads require MP4, assigned-avatar metadata, and an explicit rights attestation', () => {
   const base = {
     kind: 'listener_reaction' as const,
