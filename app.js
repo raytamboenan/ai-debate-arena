@@ -16,11 +16,12 @@
 
   const $ = (id) => document.getElementById(id);
   const VIDEO_STUDIO_ENABLED = document.querySelector('meta[name="ada-video-studio"]')?.content === 'enabled';
-  const views = ['setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
+  const views = ['mode-select', 'setup', 'ai-setup', 'debate', 'judging', 'results', 'history'].concat(VIDEO_STUDIO_ENABLED ? ['video-studio'] : []);
   // Must be initialized before loadData(), which may migrate legacy matches.
   let migrationNeeded = false;
   let data = loadData();
-  let activeView = 'setup';
+  let activeView = 'mode-select';
+  let activeMode = null;
   let activeJudgeIndex = 0;
   let toastTimer = null;
 
@@ -31,6 +32,20 @@
       match.schemaVersion = 1;
       changed = true;
     }
+    if (match.schemaVersion < 2) {
+      match.schemaVersion = 2;
+      changed = true;
+    }
+    if (!match.mode) {
+      match.mode = 'manual';
+      changed = true;
+    }
+    ['teamA', 'teamB'].forEach((teamKey) => {
+      if (match[teamKey] && !match[teamKey].participantType) {
+        match[teamKey].participantType = 'ai-manual';
+        changed = true;
+      }
+    });
     if (!Array.isArray(match.turns)) return changed;
     match.turns.forEach((turn, index) => {
       if (!turn.id) {
@@ -114,9 +129,14 @@
 
   function setView(view) {
     activeView = view;
+    const modePicker = view === 'mode-select';
     views.forEach((name) => $(name + '-view').classList.toggle('hidden', name !== view));
-    $('hero-strip').classList.toggle('hidden', !['setup', 'history'].includes(view));
-    $('nav-arena').classList.toggle('active', ['setup', 'debate', 'judging', 'results'].includes(view));
+    $('main-nav').classList.toggle('hidden', modePicker);
+    $('topbar-right').classList.toggle('hidden', modePicker);
+    $('app-footer').classList.toggle('hidden', modePicker);
+    $('hero-strip').classList.toggle('hidden', !(activeMode === 'manual' && ['setup', 'history'].includes(view)));
+    $('hero-stats').classList.toggle('hidden', !(activeMode === 'manual' && view === 'setup'));
+    $('nav-arena').classList.toggle('active', ['setup', 'ai-setup', 'debate', 'judging', 'results'].includes(view));
     $('nav-history').classList.toggle('active', view === 'history');
     if ($('nav-video-studio')) $('nav-video-studio').classList.toggle('active', view === 'video-studio');
     if (view === 'setup') renderSetup();
@@ -128,8 +148,37 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function closeModeMenu() {
+    if (!$('mode-switch-menu')) return;
+    $('mode-switch-menu').classList.add('hidden');
+    $('nav-mode-switch').setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleModeMenu() {
+    const menu = $('mode-switch-menu');
+    const opening = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !opening);
+    $('nav-mode-switch').setAttribute('aria-expanded', String(opening));
+  }
+
+  function selectMode(mode) {
+    if (!['manual', 'ai'].includes(mode)) return;
+    closeModeMenu();
+    activeMode = mode;
+    document.body.dataset.debateMode = mode;
+    setView(mode === 'manual' ? 'setup' : 'ai-setup');
+  }
+
+  function showModeSelector() {
+    closeModeMenu();
+    activeMode = null;
+    delete document.body.dataset.debateMode;
+    setView('mode-select');
+  }
+
   function renderSetup() {
     $('setup-view').classList.remove('hidden');
+    updateRoundPlanPreview();
     const match = currentMatch();
     const card = $('resume-card');
     if (!match) {
@@ -144,6 +193,22 @@
     $('resume-match-button').textContent = match.status === 'completed' ? 'View final results ↗' : match.status === 'judging' ? 'Continue jury panel ↗' : 'Resume debate ↗';
   }
 
+  function updateRoundPlanPreview() {
+    const planner = window.ADAdebateModes;
+    if (!planner || !$('round-plan-hint') || !$('round-plan-preview')) return;
+    const topic = $('topic').value.trim();
+    const context = $('context').value.trim();
+    const selection = $('round-count').value || 'auto';
+    const recommended = planner.recommendRoundCount(topic, context);
+    const plan = planner.createRoundPlan(topic, context, selection);
+    $('round-plan-hint').textContent = selection === 'auto'
+      ? 'Rekomendasi lokal berdasarkan kata kunci topik: ' + recommended + ' babak. Kamu tetap dapat mengubahnya.'
+      : 'Jumlah babak dipilih manual: ' + plan.length + '. Minimal lima babak tetap diberlakukan.';
+    $('round-plan-preview').innerHTML = plan.map((round) =>
+      '<span class="round-plan-chip"><b>' + String(round.number).padStart(2, '0') + '</b>' + escapeHTML(round.title) + '</span>'
+    ).join('');
+  }
+
   function resumeCurrentMatch() {
     const match = currentMatch();
     if (!match) return;
@@ -156,6 +221,8 @@
 
   function createMatch(form) {
     const formData = new FormData(form);
+    const topic = String(formData.get('topic') || '').trim();
+    const context = String(formData.get('context') || '').trim();
     const teamASide = $('team-a-side').value;
     const teamBSide = $('team-b-side').value;
     if (teamASide === teamBSide) {
@@ -163,20 +230,23 @@
       return;
     }
     const firstSpeaker = $('first-speaker').value;
-    const turns = [createTurn(1, 'Opening statement', firstSpeaker)];
+    const roundSelection = $('round-count').value || 'auto';
+    const roundPlan = window.ADAdebateModes.createRoundPlan(topic, context, roundSelection);
+    const turns = window.ADAdebateModes.createPlannedTurns(roundPlan, firstSpeaker, createTurn);
     const judges = [
-      { name: 'Judge 1', model: 'ChatGPT', scores: blankScores(), notes: '', completed: false },
-      { name: 'Judge 2', model: 'Gemini', scores: blankScores(), notes: '', completed: false },
-      { name: 'Judge 3', model: 'ChatGPT · sesi baru', scores: blankScores(), notes: '', completed: false },
-      { name: 'Judge 4', model: 'Gemini · sesi baru', scores: blankScores(), notes: '', completed: false },
-      { name: 'Judge 5', model: 'Model lain / isi sendiri', scores: blankScores(), notes: '', completed: false }
+      { name: 'Judge 1', model: 'Manual / pilihan pengguna', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 2', model: 'Manual / pilihan pengguna', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 3', model: 'Manual / pilihan pengguna', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 4', model: 'Manual / pilihan pengguna', scores: blankScores(), notes: '', completed: false },
+      { name: 'Judge 5', model: 'Manual / pilihan pengguna', scores: blankScores(), notes: '', completed: false }
     ];
     const match = {
-      id: uid(), schemaVersion: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      topic: String(formData.get('topic') || '').trim(), context: String(formData.get('context') || '').trim(),
-      rounds: 'dynamic', firstSpeaker, finalExchange: false,
-      teamA: { name: $('team-a-name').value.trim(), model: $('team-a-model').value.trim(), side: teamASide },
-      teamB: { name: $('team-b-name').value.trim(), model: $('team-b-model').value.trim(), side: teamBSide },
+      id: uid(), schemaVersion: 2, mode: 'manual', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      topic, context, rounds: roundPlan.length, roundPlan,
+      roundPlanSource: roundSelection === 'auto' ? 'local-topic-rule' : 'manual-selection',
+      firstSpeaker, finalExchange: false,
+      teamA: { name: $('team-a-name').value.trim(), model: $('team-a-model').value.trim(), participantType: $('team-a-type').value, side: teamASide },
+      teamB: { name: $('team-b-name').value.trim(), model: $('team-b-model').value.trim(), participantType: $('team-b-type').value, side: teamBSide },
       turns, judges, status: 'debate'
     };
     data.matches.unshift(match);
@@ -220,7 +290,15 @@
       'Closing statement': 'Rangkum benturan utama, timbang dampak kedua posisi, dan berikan alasan akhir mengapa juri seharusnya memilih timmu.',
       'Cross-examination': 'Identifikasi asumsi lemah atau celah penting dari lawan. Ajukan pertanyaan tajam, lalu jelaskan relevansinya terhadap mosi.',
       'Evidence challenge': 'Uji kualitas bukti, definisi, dan hubungan sebab-akibat yang digunakan kedua pihak. Bedakan fakta, interpretasi, dan spekulasi.',
-      'Deep rebuttal': 'Jawab argumen terkuat lawan, termasuk sanggahan yang sudah diberikan. Hindari mengulang poin tanpa perkembangan baru.'
+      'Deep rebuttal': 'Jawab argumen terkuat lawan, termasuk sanggahan yang sudah diberikan. Hindari mengulang poin tanpa perkembangan baru.',
+      'Opening Statements': 'Kedua peserta menetapkan posisi, definisi, tesis, dan kerangka argumen utama.',
+      'Main Arguments': 'Kembangkan alasan utama, mekanisme, dan konsekuensi yang mendukung posisi masing-masing.',
+      'Evidence & Analysis': 'Uji kualitas bukti, sumber, asumsi, dan hubungan sebab-akibat. Bedakan fakta dari interpretasi.',
+      'Rebuttal': 'Tanggapi argumen terkuat lawan dan jawab benturan yang belum terselesaikan.',
+      'Closing Statements': 'Rangkum benturan utama dan jelaskan alasan akhir mengapa posisi tim lebih kuat.',
+      'Cross-Examination': 'Uji asumsi, definisi, dan celah penting melalui pertanyaan kritis.',
+      'Impact & Trade-offs': 'Bandingkan dampak, risiko, konsekuensi, dan trade-off dari kedua posisi.',
+      'Feasibility & Implementation': 'Uji kelayakan, sumber daya, implementasi, dan kondisi keberhasilan usulan.'
     };
     return descriptions[stage] || 'Berikan argumen yang relevan, jelas, dan terstruktur.';
   }
@@ -230,7 +308,7 @@
     const team = teamFor(match, turn.team);
     const opponentKey = turn.team === 'A' ? 'B' : 'A';
     const previous = match.turns.slice(0, turnIndex).filter(t => String(t.response || '').trim());
-    const isOpening = previous.length === 0;
+    const isOpening = turn.stage === 'Opening Statements' || turn.stage === 'Opening statement' || previous.length === 0;
     const transcript = previous.map(t => `GILIRAN ${t.round} · TEAM ${t.team} (${sideFor(match,t.team)}):\\n${t.response.trim()}`).join('\\n\\n' + '─'.repeat(30) + '\\n\\n') || 'Belum ada argumen sebelumnya.';
     const wordLimit = isOpening ? '250–400' : '180–350';
     return `KAMU ADALAH PESERTA DEBAT AI DEBATE ARENA 2.0.
@@ -241,7 +319,9 @@ IDENTITAS
 - Mosi: ${match.topic}
 - Lawan: TEAM ${opponentKey}
 - Giliran: ${turnIndex + 1}
-- Tahap: ${isOpening ? 'OPENING STATEMENT' : match.finalExchange ? 'FINAL EXCHANGE' : 'ARGUMENT EXCHANGE'}
+- Babak: ${turn.round}${Array.isArray(match.roundPlan) ? ' dari ' + match.roundPlan.length : ''}
+- Tahap: ${String(turn.stage || (isOpening ? 'Opening statement' : 'Argument exchange')).toUpperCase()}
+- Jenis peserta: ${window.ADAdebateModes.participantTypeLabel(team.participantType)}
 
 ATURAN DEBAT
 1. ${isOpening ? 'Ini pernyataan pembuka. Belum ada argumen lawan yang perlu dijawab. Bangun kasus utama tim: definisikan istilah penting, nyatakan tesis, dan berikan 2–3 argumen terkuat.' : 'Tanggapi secara langsung setidaknya satu argumen spesifik dari tim lawan. Identifikasi klaim lawan secara akurat sebelum membantah atau mengakuinya.'}
@@ -298,18 +378,20 @@ ${transcript}`;
 
   function renderDebate() {
     const match = currentMatch();
-    if (!match) { setView('setup'); return; }
+    if (!match) { setView(activeMode === 'ai' ? 'ai-setup' : 'setup'); return; }
+    const plannedMatch = Array.isArray(match.roundPlan) && match.roundPlan.length >= 5;
     const total = match.turns.length;
     const done = answeredCount(match);
     const countA = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
     const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
-    const progressTotal = match.finalExchange ? total : MAX_TURNS;
-    const canStartFinal = !match.finalExchange && countA === countB && countA >= MIN_TURNS_PER_TEAM;
+    const plannedComplete = plannedMatch && total > 0 && done === total;
+    const progressTotal = plannedMatch ? total : match.finalExchange ? total : MAX_TURNS;
+    const canStartFinal = !plannedMatch && !match.finalExchange && countA === countB && countA >= MIN_TURNS_PER_TEAM;
     const canCloseEarly = canStartFinal;
     let index = nextUnansweredIndex(match);
     if (index < 0) index = total;
-    const progress = match.status === 'debate_closed' ? 100 : Math.min(100, Math.round((done / Math.max(1, progressTotal)) * 100));
-    const isComplete = match.status === 'debate_closed' || (done === total && (match.finalExchange || done >= MAX_TURNS));
+    const progress = match.status === 'debate_closed' || plannedComplete ? 100 : Math.min(100, Math.round((done / Math.max(1, progressTotal)) * 100));
+    const isComplete = match.status === 'debate_closed' || plannedComplete || (done === total && (match.finalExchange || done >= MAX_TURNS));
     const activeTurn = isComplete ? null : match.turns[index];
     const currentTeam = activeTurn ? teamFor(match, activeTurn.team) : null;
     const prompt = activeTurn ? buildDebatePrompt(match, index) : '';
@@ -329,20 +411,20 @@ ${transcript}`;
     }).join('');
 
     $('debate-view').innerHTML = `
-      <div class="match-header"><div class="match-title"><div class="eyebrow">02 / LIVE DEBATE</div><h2>${escapeHTML(match.topic)}</h2><p>Debat dinamis · ${done} giliran terjawab · Maks. ${MAX_TURNS_PER_TEAM} giliran utama per tim</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button><button class="button button-ghost" type="button" data-action="new-match">+ Pertandingan baru</button></div></div>
-      <div class="match-meta"><div class="meta-card"><div class="meta-label">Mosi debat</div><div class="meta-value">${escapeHTML(match.topic)}</div></div><div class="meta-card"><div class="meta-label">Team A · ${escapeHTML(match.teamA.name)}</div><div class="meta-value">${escapeHTML(match.teamA.model || 'Model belum dicatat')} ${sideChip(match.teamA.side)}</div></div><div class="meta-card"><div class="meta-label">Team B · ${escapeHTML(match.teamB.name)}</div><div class="meta-value">${escapeHTML(match.teamB.model || 'Model belum dicatat')} ${sideChip(match.teamB.side)}</div></div></div>
+      <div class="match-header"><div class="match-title"><div class="eyebrow">02 / LIVE DEBATE</div><h2>${escapeHTML(match.topic)}</h2><p>${plannedMatch ? match.roundPlan.length + ' babak terencana · ' + done + ' dari ' + total + ' giliran terjawab' : 'Debat dinamis · ' + done + ' giliran terjawab · Maks. ' + MAX_TURNS_PER_TEAM + ' giliran utama per tim'}</p></div><div class="match-actions"><button class="button button-ghost" type="button" data-action="export-md">↓ Transkrip .md</button><button class="button button-ghost" type="button" data-action="new-match">+ Pertandingan baru</button></div></div>
+      <div class="match-meta"><div class="meta-card"><div class="meta-label">Mosi debat</div><div class="meta-value">${escapeHTML(match.topic)}</div></div><div class="meta-card"><div class="meta-label">Team A · ${escapeHTML(match.teamA.name)}</div><div class="meta-value">${escapeHTML(match.teamA.model || window.ADAdebateModes.participantTypeLabel(match.teamA.participantType))} <small class="participant-type-meta">${escapeHTML(window.ADAdebateModes.participantTypeLabel(match.teamA.participantType))}</small> ${sideChip(match.teamA.side)}</div></div><div class="meta-card"><div class="meta-label">Team B · ${escapeHTML(match.teamB.name)}</div><div class="meta-value">${escapeHTML(match.teamB.model || window.ADAdebateModes.participantTypeLabel(match.teamB.participantType))} <small class="participant-type-meta">${escapeHTML(window.ADAdebateModes.participantTypeLabel(match.teamB.participantType))}</small> ${sideChip(match.teamB.side)}</div></div></div>
       <div class="progress-card"><div class="progress-top"><span>Progres pertandingan</span><strong>${done} / ${progressTotal} giliran · ${progress}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div></div>
-      <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>${match.status === 'debate_closed' ? 'Debat resmi ditutup' : match.finalExchange ? 'Final exchange selesai' : 'Batas giliran utama tercapai'}</h3><p>${match.status === 'debate_closed' ? 'Transkrip siap dinilai oleh panel lima juri.' : match.finalExchange ? 'Kedua tim telah menyampaikan respons terakhir. Tutup debat untuk memulai penilaian.' : 'Kedua tim telah menyelesaikan lima giliran utama. Moderator dapat menutup debat atau meminta final exchange.'}</p>${match.status === 'debate_closed' ? '<button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button>' : match.finalExchange ? '<button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button>' : '<button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Evaluasi moderator</button><button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>'}</div>` : `
+      <div class="debate-layout"><div class="panel turn-panel">${isComplete ? `<div class="complete-card"><div class="complete-icon">✓</div><h3>${match.status === 'debate_closed' ? 'Debat resmi ditutup' : plannedMatch ? 'Seluruh babak selesai' : match.finalExchange ? 'Final exchange selesai' : 'Batas giliran utama tercapai'}</h3><p>${match.status === 'debate_closed' ? 'Transkrip siap dinilai oleh panel lima juri.' : plannedMatch ? 'Semua babak yang direncanakan telah diselesaikan secara seimbang. Konfirmasikan penutupan untuk menyerahkan transkrip kepada lima juri.' : match.finalExchange ? 'Kedua tim telah menyampaikan respons terakhir. Tutup debat untuk memulai penilaian.' : 'Kedua tim telah menyelesaikan lima giliran utama. Moderator dapat menutup debat atau meminta final exchange.'}</p>${match.status === 'debate_closed' ? '<button class="button button-primary" type="button" data-action="start-judging">Mulai penilaian juri →</button>' : plannedMatch ? '<button class="button button-primary" type="button" data-action="close-planned-debate">Tutup debat & serahkan ke juri →</button>' : match.finalExchange ? '<button class="button button-primary" type="button" data-action="close-debate">Tutup debat & serahkan ke juri →</button>' : '<button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Evaluasi moderator</button><button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button><button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>'}</div>` : `
         <div class="turn-topline"><span class="round-label">ROUND ${String(activeTurn.round).padStart(2, '0')}</span><span class="small-muted">GILIRAN ${index + 1} DARI ${progressTotal}</span></div>
         <h3 class="turn-stage">${escapeHTML(activeTurn.stage)}</h3><p class="turn-description">${escapeHTML(stageDescription(activeTurn.stage))}</p>
-        <div class="speaker-card"><span class="speaker-avatar ${activeTurn.team.toLowerCase()}">${activeTurn.team}</span><div class="speaker-info"><strong>${escapeHTML(currentTeam.name)}</strong><small>${escapeHTML(currentTeam.model || 'Model belum dicatat')} · Team ${activeTurn.team} · ${currentTeam.side}</small></div>${sideChip(currentTeam.side)}</div>
-        <div class="prompt-box"><div class="prompt-box-head"><strong>✦ PROMPT UNTUK ${escapeHTML(currentTeam.name.toUpperCase())}</strong><button class="button button-secondary" type="button" data-action="copy-debate-prompt">Copy prompt</button></div><pre class="prompt-preview">${escapeHTML(prompt)}</pre></div>
+        <div class="speaker-card"><span class="speaker-avatar ${activeTurn.team.toLowerCase()}">${activeTurn.team}</span><div class="speaker-info"><strong>${escapeHTML(currentTeam.name)}</strong><small>${escapeHTML(window.ADAdebateModes.participantTypeLabel(currentTeam.participantType))} · ${escapeHTML(currentTeam.model || 'Identitas belum dicatat')} · Team ${activeTurn.team} · ${currentTeam.side}</small></div>${sideChip(currentTeam.side)}</div>
+        ${window.ADAdebateModes.participantNeedsPrompt(currentTeam.participantType) ? `<div class="prompt-box"><div class="prompt-box-head"><strong>✦ PROMPT UNTUK ${escapeHTML(currentTeam.name.toUpperCase())}</strong><button class="button button-secondary" type="button" data-action="copy-debate-prompt">Copy prompt</button></div><pre class="prompt-preview">${escapeHTML(prompt)}</pre></div>` : '<div class="human-input-note"><strong>Giliran peserta manusia</strong><span>Tulis argumen langsung di bawah ini. Tidak ada prompt AI yang dikirim.</span></div>'}
         <div class="response-label"><label for="debate-response">Respons dari ${escapeHTML(currentTeam.name)}</label><span id="response-count">${currentResponse.length} karakter</span></div>
-        <textarea id="debate-response" class="text-area response-input" placeholder="Paste jawaban asli dari ${escapeHTML(currentTeam.name)} di sini...">${escapeHTML(currentResponse)}</textarea>
-        <div class="turn-submit-row"><small>Tempel seluruh jawaban, termasuk poin dan referensi yang diberikan AI.</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
-        <aside class="panel side-panel"><h3>Urutan debat <span class="small-muted">(${done}/${progressTotal})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
+        <textarea id="debate-response" class="text-area response-input" placeholder="${currentTeam.participantType === 'human' ? 'Tulis argumen peserta di sini...' : 'Tempel atau tulis respons peserta di sini...'}">${escapeHTML(currentResponse)}</textarea>
+        <div class="turn-submit-row"><small>${currentTeam.participantType === 'human' ? 'Peserta dapat mengetik argumen langsung pada perangkat ini.' : 'Jalankan AI di aplikasi pilihanmu, lalu tempel respons asli di sini.'}</small><button class="button button-primary" type="button" data-action="save-turn">Simpan respons & lanjut →</button></div>`}</div>
+        <aside class="panel side-panel"><h3>${plannedMatch ? 'Urutan babak' : 'Urutan debat'} <span class="small-muted">(${done}/${progressTotal})</span></h3><div class="turn-list">${turnsList}</div><div class="notice notice-blue" style="margin-top:14px"><span class="notice-icon">ⓘ</span><div><strong>Catatan</strong><p>Jika mengedit respons ronde sebelumnya, respons setelahnya akan dihapus agar alur debat tetap konsisten.</p></div></div></aside></div>
       <div class="panel transcript-panel"><h3>Transkrip pertandingan</h3>${transcript}</div>
-      ${!match.finalExchange && !isComplete && countA >= MIN_TURNS_PER_TEAM && countB >= MIN_TURNS_PER_TEAM ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum 3 giliran per tim tercapai.</strong><p>${canStartFinal ? 'Kesempatan kedua tim seimbang. Moderator dapat memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.' : 'Jumlah respons kedua tim belum seimbang. Selesaikan giliran yang tertunda sebelum menutup debat atau memulai final exchange.'}</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button>${canCloseEarly ? '<button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button>' : ''}${canStartFinal ? '<button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>' : ''}</div></div>` : ''}
+      ${!plannedMatch && !match.finalExchange && !isComplete && countA >= MIN_TURNS_PER_TEAM && countB >= MIN_TURNS_PER_TEAM ? `<div class="moderator-bar panel"><div><div class="eyebrow">MODERATOR CHECKPOINT</div><strong>Minimum 3 giliran per tim tercapai.</strong><p>${canStartFinal ? 'Kesempatan kedua tim seimbang. Moderator dapat memilih CONTINUE, FINAL_EXCHANGE, atau CLOSE.' : 'Jumlah respons kedua tim belum seimbang. Selesaikan giliran yang tertunda sebelum menutup debat atau memulai final exchange.'}</p></div><div class="match-actions"><button class="button button-secondary" type="button" data-action="copy-moderator-prompt">Copy prompt moderator</button>${canCloseEarly ? '<button class="button button-ghost" type="button" data-action="close-debate-early">Moderator memilih CLOSE</button>' : ''}${canStartFinal ? '<button class="button button-primary" type="button" data-action="start-final-exchange">Mulai final exchange</button>' : ''}</div></div>` : ''}
       
       ${match.status === 'debate_closed' ? `<div class="moderator-bar panel"><strong>Debat resmi ditutup.</strong><p>Transkrip siap dinilai oleh panel juri.</p></div>` : ''}`;
   }
@@ -587,6 +669,8 @@ ${transcript}`;
   function openMatch(id) {
     const match = data.matches.find((item) => item.id === id);
     if (!match) return;
+    activeMode = match.mode === 'ai' ? 'ai' : 'manual';
+    document.body.dataset.debateMode = activeMode;
     data.currentMatchId = id; persist();
     if (match.status === 'completed') setView('results');
     else if (match.status === 'judging') { activeJudgeIndex = Math.max(0, match.judges.findIndex((judge) => !judge.completed)); setView('judging'); }
@@ -612,7 +696,8 @@ ${transcript}`;
 
   function handleAction(action) {
     const match = currentMatch();
-    if (action === 'new-match') { data.currentMatchId = null; persist(); setView('setup'); return; }
+    if (action === 'back-mode-select') { showModeSelector(); return; }
+    if (action === 'new-match') { data.currentMatchId = null; persist(); setView(activeMode === 'ai' ? 'ai-setup' : 'setup'); return; }
     if (!match && action !== 'new-match') return;
     if (action === 'copy-debate-prompt') {
       const index = nextUnansweredIndex(match);
@@ -631,7 +716,10 @@ ${transcript}`;
       const countB = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       const nextTeam = turn.team === 'A' ? 'B' : 'A';
       const nextTeamCount = nextTeam === 'A' ? countA : countB;
-      if (match.finalExchange) {
+      if (Array.isArray(match.roundPlan)) {
+        // Planned matches already contain both participants for every round.
+        // The next unanswered turn is selected from this fixed, balanced plan.
+      } else if (match.finalExchange) {
         const finalAnswered = match.turns.filter(t => t.stage === 'Final exchange' && String(t.response || '').trim()).length;
         const hasPending = match.turns.some(t => !String(t.response || '').trim());
         if (!hasPending && finalAnswered < 2) {
@@ -643,6 +731,16 @@ ${transcript}`;
       match.updatedAt = new Date().toISOString();
       persist(); renderDebate();
       showToast('Respons tersimpan. Giliran berikutnya siap.');
+    } else if (action === 'close-planned-debate') {
+      if (!Array.isArray(match.roundPlan) || match.roundPlan.length < 5 || answeredCount(match) !== match.turns.length) {
+        showToast('Selesaikan seluruh babak terencana (minimal lima) sebelum menutup debat.');
+        return;
+      }
+      match.status = 'debate_closed';
+      match.moderatorDecision = 'PLANNED_ROUNDS_COMPLETED';
+      match.moderatorNote = 'Seluruh babak adaptif yang disepakati pada setup telah diselesaikan oleh kedua peserta.';
+      match.updatedAt = new Date().toISOString();
+      persist(); renderDebate(); showToast('Seluruh babak selesai. Debat siap dinilai.');
     } else if (action === 'start-judging') {
       if (match.status !== 'debate_closed') { showToast('Tutup debat melalui moderator dan selesaikan final exchange terlebih dahulu.'); return; }
       match.status = 'judging'; match.updatedAt = new Date().toISOString();
@@ -651,6 +749,10 @@ ${transcript}`;
     } else if (action === 'copy-moderator-prompt') {
       copyText(buildModeratorPrompt(match), 'Prompt moderator disalin. Tempel ke AI moderator.');
     } else if (action === 'close-debate-early') {
+      if (Array.isArray(match.roundPlan)) {
+        showToast('Selesaikan seluruh babak yang sudah direncanakan. Debat adaptif tidak dapat dipotong di bawah rencana.');
+        return;
+      }
       const aCount = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const bCount = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       if (match.finalExchange || aCount < MIN_TURNS_PER_TEAM || bCount < MIN_TURNS_PER_TEAM || aCount !== bCount) {
@@ -664,6 +766,10 @@ ${transcript}`;
       match.updatedAt = new Date().toISOString();
       persist(); renderDebate(); showToast('Debat ditutup berdasarkan keputusan moderator.');
     } else if (action === 'start-final-exchange') {
+      if (Array.isArray(match.roundPlan)) {
+        showToast('Debat dengan rencana babak adaptif sudah memiliki babak penutup. Selesaikan seluruh rencana.');
+        return;
+      }
       const aCount = match.turns.filter(t => t.team === 'A' && String(t.response || '').trim()).length;
       const bCount = match.turns.filter(t => t.team === 'B' && String(t.response || '').trim()).length;
       if (aCount < MIN_TURNS_PER_TEAM || bCount < MIN_TURNS_PER_TEAM || aCount !== bCount) {
@@ -703,6 +809,9 @@ ${transcript}`;
   }
 
   document.addEventListener('click', (event) => {
+    if (!event.target.closest('#topbar-right')) closeModeMenu();
+    const modeButton = event.target.closest('[data-select-mode]');
+    if (modeButton) { selectMode(modeButton.dataset.selectMode); return; }
     const actionButton = event.target.closest('[data-action]');
     if (actionButton) { handleAction(actionButton.dataset.action); return; }
     const judgeTab = event.target.closest('[data-judge-tab]');
@@ -711,12 +820,22 @@ ${transcript}`;
     if (editButton) {
       const match = currentMatch(); const index = Number(editButton.dataset.editTurn);
       if (!match || !Number.isInteger(index) || !match.turns[index]) return;
+      const wasPlannedMatch = Array.isArray(match.roundPlan);
       const wasFinalExchange = match.turns[index].stage === 'Final exchange';
-      showConfirm('Edit respons ronde ini?', 'Giliran ini dan seluruh giliran setelahnya akan dibuat ulang. Penilaian juri akan direset karena transkrip berubah.', () => {
-        match.turns = match.turns.slice(0, index + 1);
-        match.turns[index].response = '';
-        match.finalExchange = wasFinalExchange;
-        match.turns[index].stage = wasFinalExchange ? 'Final exchange' : index === 0 ? 'Opening statement' : 'Argument exchange';
+      showConfirm('Edit respons babak ini?', 'Respons pada giliran ini dan semua giliran setelahnya akan dikosongkan. Penilaian juri akan direset karena transkrip berubah.', () => {
+        if (wasPlannedMatch) {
+          match.turns.slice(index).forEach((turn) => {
+            turn.response = '';
+            turn.responseVersion = 0;
+            turn.judgeEvaluations = { status: 'not-requested', rubricVersion: 'arena-rubric-v1', judges: [] };
+          });
+          match.finalExchange = false;
+        } else {
+          match.turns = match.turns.slice(0, index + 1);
+          match.turns[index].response = '';
+          match.finalExchange = wasFinalExchange;
+          match.turns[index].stage = wasFinalExchange ? 'Final exchange' : index === 0 ? 'Opening statement' : 'Argument exchange';
+        }
         match.judges.forEach((judge) => { judge.scores = blankScores(); judge.notes = ''; judge.completed = false; });
         match.status = 'debate';
         delete match.moderatorDecision;
@@ -733,9 +852,13 @@ ${transcript}`;
   });
 
   $('setup-form').addEventListener('submit', (event) => { event.preventDefault(); createMatch(event.currentTarget); });
-  $('nav-arena').addEventListener('click', () => setView('setup'));
+  $('nav-arena').addEventListener('click', () => setView(activeMode === 'ai' ? 'ai-setup' : 'setup'));
   $('resume-match-button').addEventListener('click', resumeCurrentMatch);
-  $('brand-home').addEventListener('click', (event) => { event.preventDefault(); $('nav-arena').click(); });
+  $('brand-home').addEventListener('click', (event) => { event.preventDefault(); showModeSelector(); });
+  $('nav-mode-switch').addEventListener('click', toggleModeMenu);
+  $('topic').addEventListener('input', updateRoundPlanPreview);
+  $('context').addEventListener('input', updateRoundPlanPreview);
+  $('round-count').addEventListener('change', updateRoundPlanPreview);
   $('nav-history').addEventListener('click', () => setView('history'));
   if (VIDEO_STUDIO_ENABLED && $('nav-video-studio')) $('nav-video-studio').addEventListener('click', () => setView('video-studio'));
   $('backup-button').addEventListener('click', exportBackup);
@@ -755,5 +878,5 @@ ${transcript}`;
   if (migrationNeeded) persist();
   // Always open the redesigned Arena landing page first.
   // A saved match remains available through the explicit Resume card.
-  setView('setup');
+  setView('mode-select');
 })();

@@ -1,6 +1,34 @@
-# AI Debate Arena 2.0 · Free Edition
+# AI Debate Arena · Two-Mode Platform
 
-Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual**, moderator netral, lima juri manual, penyimpanan lokal, dan ekspor hasil.
+AI Debate Arena menyediakan dua pengalaman pertandingan dalam satu platform: **Debat Manual** dan **Fully AI-Driven Debate System**. Setiap kunjungan baru dimulai dari halaman pemilihan mode.
+
+## Dua mode debat
+
+### 1. Debat Manual
+
+- Pengguna bebas mengatur jenis peserta Team A dan Team B secara terpisah: manusia, AI eksternal melalui copy-paste manual, atau peserta khusus.
+- Tidak ada panggilan AI API eksternal dari alur manual.
+- Rencana babak disarankan secara lokal dari topik dan konteks, lalu dapat diubah pengguna.
+- Setiap pertandingan memiliki minimal 5 babak; UI saat ini mendukung 5–9 babak.
+- Setiap babak memberi satu giliran kepada Team A dan satu giliran kepada Team B. Tim yang membuka babak bergantian.
+- Lima juri manual tetap menilai kedua tim dengan lima indikator yang sama.
+
+### 2. Fully AI-Driven Debate System
+
+- Target sistem: satu AI Moderator, dua AI Debaters, AI Debate Planner, dan lima AI Judges independen.
+- Setiap juri menilai semua lima indikator; indikator tidak dibagi antarjuri.
+- AI planner akan menyusun minimal 5 babak sesuai kompleksitas topik.
+- Seluruh request AI akan melewati satu scheduler global ZytroAPI.
+
+**Status:** halaman kesiapan mode AI sudah tersedia, tetapi eksekusi pertandingan otomatis belum aktif. Adapter ZytroAPI, scheduler global, orchestrator, dan pengujian end-to-end harus selesai sebelum mode ini menjalankan request provider. Tidak ada request berbayar yang dikirim oleh halaman kesiapan.
+
+### Navigasi
+
+- Logo/brand kembali ke pemilihan mode.
+- Menu **Ganti mode** dapat berpindah langsung ke Debat Manual atau Fully AI-Driven, atau membuka halaman pemilihan mode.
+- Riwayat dan Video Production Studio tetap menjadi bagian bersama dari platform.
+
+Dokumen keputusan resmi: [Two-Mode Platform Decisions](./docs/TWO_MODE_PLATFORM_DECISIONS.md).
 
 ## Fitur v2.0
 
@@ -19,7 +47,7 @@ Web app statis untuk mengelola debat multi-model dengan alur **copy-paste manual
 - Riwayat pertandingan, edit respons, ekspor Markdown, serta backup/import JSON.
 - Penyimpanan otomatis di browser menggunakan `localStorage`.
 
-## Protokol debat dinamis
+## Protokol debat dinamis untuk pertandingan lama
 
 1. Tim pembicara pertama menyampaikan opening statement untuk membangun definisi, tesis, dan argumen utama.
 2. Giliran berikutnya bergantian. Setiap tim harus menanggapi setidaknya satu argumen spesifik dari lawan, bukan sekadar menyampaikan pidato baru.
@@ -85,6 +113,10 @@ Semua file aplikasi berada di root folder dan tidak memerlukan proses build atau
 - Gunakan tombol ekspor di header untuk mengunduh backup JSON.
 - Gunakan **Impor cadangan JSON** di bagian bawah untuk memulihkan data.
 - Jangan menempelkan data rahasia atau informasi pribadi ke prompt AI eksternal.
+
+## Arsitektur dua mode
+
+Keputusan produk, struktur data bersama, aturan babak adaptif, batas mode AI, dan status implementasi tercatat di [docs/TWO_MODE_PLATFORM_DECISIONS.md](./docs/TWO_MODE_PLATFORM_DECISIONS.md).
 
 ## Video Production Studio (Phase 1–12 renderer, resumability, performance, operations, and qualification foundations integrated; production sign-off in progress)
 

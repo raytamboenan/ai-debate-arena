@@ -121,7 +121,10 @@ test('legacy localStorage matches migrate in place without losing debate history
 
   assert.equal(migrated.id, 'legacy-match-01');
   assert.equal(migrated.topic, 'Should AI be regulated?');
-  assert.equal(migrated.schemaVersion, 1);
+  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.mode, 'manual');
+  assert.equal(migrated.teamA.participantType, 'ai-manual');
+  assert.equal(migrated.teamB.participantType, 'ai-manual');
   assert.equal(migrated.turns[0].id, 'turn-legacy-match-01-1');
   assert.equal(migrated.turns[0].response, 'A saved legacy response.');
   assert.equal(migrated.turns[0].responseVersion, 1);
